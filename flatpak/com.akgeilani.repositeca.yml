@@ -1,0 +1,38 @@
+id: com.akgeilani.repositeca
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+command: akg-repositeca
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=home
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --env=GST_PLUGIN_PATH_1_0=/app/lib/AKG Repositeca/gstreamer-1.0
+modules:
+  - name: akg-repositeca
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 akg-repositeca /app/bin/akg-repositeca
+      - install -Dm644 com.akgeilani.repositeca.desktop /app/share/applications/com.akgeilani.repositeca.desktop
+      - install -Dm644 com.akgeilani.repositeca.metainfo.xml /app/share/metainfo/com.akgeilani.repositeca.metainfo.xml
+      - install -Dm644 icons/128x128.png /app/share/icons/hicolor/128x128/apps/com.akgeilani.repositeca.png
+      - install -Dm644 icons/128x128@2x.png /app/share/icons/hicolor/256x256/apps/com.akgeilani.repositeca.png
+      - install -Dm644 libgsttauriasset.so "/app/lib/AKG Repositeca/gstreamer-1.0/libgsttauriasset.so"
+    sources:
+      - type: file
+        path: staging/akg-repositeca
+      - type: file
+        path: staging/com.akgeilani.repositeca.desktop
+      - type: file
+        path: staging/com.akgeilani.repositeca.metainfo.xml
+      - type: dir
+        path: staging/icons
+        dest: icons
+      - type: file
+        path: staging/libgsttauriasset.so

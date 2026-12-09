@@ -1,0 +1,28 @@
+# Rust / Tauri
+/target/
+/src-tauri/target/
+/src-tauri/gen/
+/src-tauri/icons/android/
+/src-tauri/icons/ios/
+/src-tauri/icons/Square*.png
+/src-tauri/icons/StoreLogo.png
+**/*.rs.bk
+Cargo.lock.bak
+
+# Build tools
+/node_modules/
+/tools/tailwindcss
+/tools/*.AppImage
+/.flatpak-builder/
+/build-dir/
+/releases/
+/flatpak/staging/
+/flatpak/build-dir/
+/flatpak/repo/
+/flatpak/.flatpak-builder/
+/flatpak/*.flatpak
+
+# Local artifacts
+*.tmp
+*.part
+.DS_Store

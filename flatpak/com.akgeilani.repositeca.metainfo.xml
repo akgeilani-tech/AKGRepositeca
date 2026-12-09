@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.akgeilani.repositeca</id>
+  <name>AKG Repositeca</name>
+  <summary>Gestor local de repositorios GitHub</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>AKG Repositeca es una biblioteca local de repositorios GitHub. Guarda una instantánea ZIP de cada repositorio, extrae el README y los medios que necesita, y mantiene los metadatos en un archivo portable.</p>
+    <p>Incluye búsqueda, filtros, favoritos, etiquetas, visor de README, exportación ZIP y sincronización manual o diaria.</p>
+  </description>
+  <launchable type="desktop-id">com.akgeilani.repositeca.desktop</launchable>
+  <url type="homepage">https://github.com/akgeilani-tech/AKGRepositeca</url>
+  <developer_name>Ahmed Geilani</developer_name>
+  <releases>
+    <release version="1.0.0" date="2026-12-08"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Repositeca — Biblioteca Local de Repositorios GitHub</title>
+
+  <!-- Tailwind CSS -->
+  <link rel="stylesheet" href="styles/app.css" />
+  <script src="vendor/lucide.min.js" defer></script>
+  <script src="vendor/dompurify.min.js" defer></script>
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: #1e1e1e;
+      color: #e5e7eb;
+      user-select: none;
+      color-scheme: dark;
+    }
+
+    select, option {
+      background-color: #181819;
+      color: #f3f4f6;
+    }
+
+    .markdown-body {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+
+    .markdown-body img,
+    .markdown-body video {
+      max-width: 100% !important;
+      max-height: 360px !important;
+      width: auto !important;
+      height: auto !important;
+      object-fit: contain;
+      display: block;
+    }
+
+    .markdown-body table {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    .markdown-body pre {
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #1a1a1c;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3e3e42;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #55555b;
+    }
+
+    .resizer {
+      width: 4px;
+      cursor: col-resize;
+      background-color: #2f2f33;
+      transition: background-color 0.15s ease;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+    .resizer:hover, .resizer.resizing {
+      background-color: #3b82f6;
+    }
+
+    .markdown-body {
+      color: #c9d1d9;
+      font-size: 13.5px;
+      line-height: 1.6;
+      user-select: text;
+      word-wrap: break-word;
+    }
+    .markdown-body h1 {
+      font-size: 1.45em;
+      font-weight: 700;
+      padding-bottom: 0.3em;
+      border-bottom: 1px solid #30363d;
+      margin-top: 0.4em;
+      margin-bottom: 0.75em;
+      color: #f0f6fc;
+    }
+    .markdown-body h2 {
+      font-size: 1.2em;
+      font-weight: 600;
+      padding-bottom: 0.25em;
+      border-bottom: 1px solid #21262d;
+      margin-top: 1.2em;
+      margin-bottom: 0.6em;
+      color: #f0f6fc;
+    }
+    .markdown-body h3 {
+      font-size: 1.05em;
+      font-weight: 600;
+      margin-top: 1em;
+      margin-bottom: 0.5em;
+      color: #f0f6fc;
+    }
+    .markdown-body p {
+      margin-bottom: 0.75em;
+    }
+    .markdown-body a {
+      color: #58a6ff;
+      text-decoration: none;
+    }
+    .markdown-body a:hover {
+      text-decoration: underline;
+    }
+    .markdown-body ul, .markdown-body ol {
+      padding-left: 1.4em;
+      margin-bottom: 0.8em;
+    }
+    .markdown-body ul {
+      list-style-type: disc;
+    }
+    .markdown-body ol {
+      list-style-type: decimal;
+    }
+    .markdown-body li {
+      margin-bottom: 0.25em;
+    }
+    .markdown-body code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      background-color: rgba(110, 118, 129, 0.25);
+      padding: 0.15em 0.38em;
+      border-radius: 5px;
+      color: #e6edf3;
+    }
+    .markdown-body pre {
+      background-color: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      margin-bottom: 0.9em;
+    }
+    .markdown-body pre code {
+      background-color: transparent;
+      padding: 0;
+      font-size: 12px;
+      color: #c9d1d9;
+    }
+    .markdown-body blockquote {
+      border-left: 3px solid #30363d;
+      padding-left: 0.9em;
+      color: #8b949e;
+      margin-bottom: 0.8em;
+    }
+    .markdown-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 0.9em;
+      font-size: 12.5px;
+    }
+    .markdown-body th, .markdown-body td {
+      border: 1px solid #30363d;
+      padding: 6px 10px;
+    }
+    .markdown-body th {
+      background-color: #161b22;
+      font-weight: 600;
+    }
+    .markdown-body hr {
+      border: 0;
+      border-top: 1px solid #30363d;
+      margin: 1em 0;
+    }
+    .markdown-body img {
+      max-width: 100%;
+      border-radius: 6px;
+      display: inline-block;
+    }
+
+    .calibre-tool-btn {
+      transition: all 0.12s ease;
+    }
+    .calibre-tool-btn:active {
+      transform: translateY(1px);
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden bg-calibre-bg text-gray-200 font-sans">
+
+  <!-- ===================================================================== -->
+  <!-- 1. BARRA SUPERIOR DE ICONOS (ESTILO CALIBRE)                          -->
+  <!-- ===================================================================== -->
+  <header class="bg-calibre-toolbar border-b border-calibre-border px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto shrink-0 shadow-sm">
+    <div class="flex items-center gap-1 sm:gap-2">
+      <!-- Botón: Agregar repo -->
+      <button id="btnAddRepo" type="button" class="calibre-tool-btn group flex flex-col items-center justify-center px-3 py-1.5 rounded-lg hover:bg-white/10 transition-colors min-w-[82px]" title="Agregar un nuevo repositorio de GitHub a la biblioteca">
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition-transform mb-1 shadow-inner">
+          <i data-lucide="folder-plus" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[11px] font-medium text-gray-200 tracking-tight">Agregar repo</span>
+      </button>
+
+      <!-- Botón: Modificar metadatos -->
+      <button id="btnEditMeta" type="button" class="calibre-tool-btn group flex flex-col items-center justify-center px-3 py-1.5 rounded-lg hover:bg-white/10 transition-colors min-w-[96px]" title="Editar metadatos, etiquetas o README del repositorio seleccionado">
+        <div class="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 group-hover:scale-105 transition-transform mb-1 shadow-inner">
+          <i data-lucide="file-pen-line" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[11px] font-medium text-gray-200 tracking-tight">Modificar metadatos</span>
+      </button>
+
+      <div class="h-10 w-[1px] bg-calibre-border mx-0.5"></div>
+
+      <!-- Botón: Descargar repo -->
+      <button id="btnCloneRepo" type="button" class="calibre-tool-btn group flex flex-col items-center justify-center px-3 py-1.5 rounded-lg hover:bg-white/10 transition-colors min-w-[82px]" title="Seleccionar directorio y clonar repositorio en disco local">
+        <div class="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 group-hover:scale-105 transition-transform mb-1 shadow-inner">
+          <i data-lucide="git-branch" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[11px] font-medium text-gray-200 tracking-tight">Clonar repo</span>
+      </button>
+
+      <!-- Botón: Guardar en disco (ZIP) -->
+      <button id="btnSaveZip" type="button" class="calibre-tool-btn group flex flex-col items-center justify-center px-3 py-1.5 rounded-lg hover:bg-white/10 transition-colors min-w-[98px]" title="Guardar copia del repositorio en disco en formato .ZIP">
+        <div class="w-9 h-9 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 group-hover:scale-105 transition-transform mb-1 shadow-inner">
+          <i data-lucide="archive" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[11px] font-medium text-gray-200 tracking-tight">Guardar en disco (ZIP)</span>
+      </button>
+
+      <div class="h-10 w-[1px] bg-calibre-border mx-0.5"></div>
+
+      <!-- Botón: Eliminar repo -->
+      <button id="btnDeleteRepo" type="button" class="calibre-tool-btn group flex flex-col items-center justify-center px-3 py-1.5 rounded-lg hover:bg-red-500/15 transition-colors min-w-[82px]" title="Eliminar repositorio seleccionado de la biblioteca">
+        <div class="w-9 h-9 rounded-lg bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 group-hover:scale-105 transition-transform mb-1 shadow-inner">
+          <i data-lucide="trash-2" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[11px] font-medium text-gray-200 tracking-tight">Eliminar repo</span>
+      </button>
+
+      <div class="h-10 w-[1px] bg-calibre-border mx-0.5"></div>
+
+      <!-- Botón: Configuración -->
+      <button id="btnSettings" type="button" class="calibre-tool-btn group flex flex-col items-center justify-center px-3 py-1.5 rounded-lg hover:bg-white/10 transition-colors min-w-[86px]" title="Configurar ruta local, token de GitHub y preferencias de sincronización">
+        <div class="w-9 h-9 rounded-lg bg-slate-500/15 border border-slate-400/30 flex items-center justify-center text-slate-300 group-hover:scale-105 transition-transform mb-1 shadow-inner">
+          <i data-lucide="settings" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[11px] font-medium text-gray-200 tracking-tight">Configuración</span>
+      </button>
+    </div>
+
+    <!-- Botón Sincronizar Todo + Ruta local -->
+    <div class="hidden md:flex items-center gap-2 shrink-0">
+      <button id="btnSyncAll" type="button" class="calibre-tool-btn flex items-center gap-2 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 px-3 py-2 rounded-lg text-xs font-medium transition-colors shadow-xs" title="Clonar y sincronizar todos los repositorios pendientes en el disco local">
+        <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-emerald-400"></i>
+        <span>Sincronizar Todo</span>
+      </button>
+
+      <button id="btnLocalPathBadge" type="button" class="cursor-pointer hover:border-sky-500/50 transition-colors flex items-center gap-2.5 bg-calibre-bg/80 border border-calibre-border px-3 py-1.5 rounded-lg text-xs text-gray-400 text-left" title="Haz clic para cambiar la ruta local">
+        <i data-lucide="hard-drive" class="w-4 h-4 text-sky-400 shrink-0"></i>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">Ruta local</div>
+          <div id="localPathDisplay" class="font-mono text-gray-300 text-[11px] truncate max-w-[200px]">~/Repositeca/GitHub_Vault</div>
+        </div>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 2. BARRA DE BÚSQUEDA Y ACCIONES RÁPIDAS                                -->
+  <!-- ===================================================================== -->
+  <section class="bg-[#252527] border-b border-calibre-border px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+    <!-- Filtro activo -->
+    <div id="activeFilterBadge" class="hidden items-center gap-1.5 bg-blue-600/25 border border-blue-500/40 text-blue-300 text-xs px-2.5 py-1 rounded-md shrink-0">
+      <i data-lucide="filter" class="w-3.5 h-3.5"></i>
+      <span id="activeFilterText">Filtro</span>
+      <button id="btnClearCategoryFilter" type="button" class="hover:text-white ml-1" title="Quitar filtro">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+    <!-- Campo Buscar -->
+    <div class="relative flex-1 flex items-center">
+      <div class="absolute left-3 text-gray-400 pointer-events-none">
+        <i data-lucide="search" class="w-4 h-4"></i>
+      </div>
+      <input
+        id="searchInput"
+        type="text"
+        placeholder="Buscar repositorios por nombre, autor, etiqueta o lenguaje (ej. esp32, ros2, python, c++)..."
+        class="w-full bg-[#181819] border border-calibre-border focus:border-blue-500 rounded-lg pl-9 pr-20 py-1.5 text-xs sm:text-sm text-gray-100 placeholder-gray-500 outline-none transition-colors"
+      />
+      <button
+        id="btnClearSearch"
+        type="button"
+        class="hidden absolute right-2 text-[11px] bg-white/10 hover:bg-white/20 text-gray-300 px-2 py-0.5 rounded transition-colors"
+      >
+        Limpiar
+      </button>
+    </div>
+
+    <!-- Botón mostrar todos -->
+    <button id="btnResetAllFilters" type="button" class="flex items-center gap-1.5 bg-[#323236] hover:bg-[#3d3d42] border border-calibre-border text-gray-200 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0">
+      <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-gray-400"></i>
+      <span>Mostrar todos</span>
+    </button>
+
+    <!-- Botón alternar consola de actividad -->
+    <button id="btnToggleConsole" type="button" class="flex items-center gap-1.5 bg-[#2d2d32] hover:bg-[#38383f] border border-calibre-border text-emerald-300 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0" title="Mostrar u ocultar terminal de actividad">
+      <i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-400"></i>
+      <span class="hidden sm:inline">Consola</span>
+    </button>
+  </section>
+
+  <!-- Selector de vista rápido solo para pantallas móviles / tablets -->
+  <div id="mobileTabs" class="flex lg:hidden bg-[#202022] border-b border-calibre-border text-xs font-medium shrink-0">
+    <button type="button" data-mob-tab="tags" id="mobTabTags" class="mob-tab-btn flex-1 py-2 text-center border-b-2 border-transparent text-gray-400">Explorador</button>
+    <button type="button" data-mob-tab="table" id="mobTabTable" class="mob-tab-btn flex-1 py-2 text-center border-b-2 border-blue-500 text-blue-400 bg-white/5">Repositorios</button>
+    <button type="button" data-mob-tab="readme" id="mobTabReadme" class="mob-tab-btn flex-1 py-2 text-center border-b-2 border-transparent text-gray-400">README.md</button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. CUERPO DIVIDIDO EN 3 COLUMNAS                                      -->
+  <!--    Izquierda: Explorador (Autores y Etiquetas)                        -->
+  <!--    Centro: Tabla de Repositorios + Consola de Actividad               -->
+  <!--    Derecha: Visor README.md estilo GitHub                             -->
+  <!-- ===================================================================== -->
+  <main id="workspaceContainer" class="flex-1 flex overflow-hidden min-h-0 relative">
+
+    <!-- COLUMNA IZQUIERDA: PANEL DE EXPLORADOR (AUTORES Y ETIQUETAS) -->
+    <aside id="paneTags" class="hidden lg:flex flex-col w-full lg:w-[22%] min-w-[210px] max-w-[380px] bg-calibre-panel border-r border-calibre-border shrink-0 overflow-hidden">
+      <div class="bg-[#2a2a2d] border-b border-calibre-border px-3 py-2 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-1.5">
+          <i data-lucide="library" class="w-4 h-4 text-amber-400"></i>
+          <span class="text-xs font-semibold text-gray-200">Explorador</span>
+        </div>
+        <button id="btnSidebarClear" type="button" class="text-[11px] text-blue-400 hover:underline">Ver todo</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-2 space-y-3 select-none">
+        <!-- SECCIÓN: FAVORITOS -->
+        <div class="bg-[#1d1d1f] border border-calibre-border/80 rounded-lg overflow-hidden">
+          <button
+            id="btnFilterFavorites"
+            type="button"
+            class="w-full px-3 py-2 bg-[#27272a] hover:bg-[#2f2f33] flex items-center justify-between text-xs font-semibold text-gray-200 transition-colors"
+          >
+            <span class="flex items-center gap-2">
+              <i data-lucide="star" class="w-3.5 h-3.5 text-amber-400 fill-amber-400"></i>
+              <span>Favoritos</span>
+            </span>
+            <span id="favoritesTotalCount" class="text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-mono">0</span>
+          </button>
+        </div>
+
+        <!-- SECCIÓN: AUTORES -->
+        <div class="bg-[#1d1d1f] border border-calibre-border/80 rounded-lg overflow-hidden">
+          <button id="btnToggleAuthors" type="button" class="w-full px-3 py-2 bg-[#27272a] hover:bg-[#2f2f33] flex items-center justify-between text-xs font-semibold text-gray-200 transition-colors">
+            <span class="flex items-center gap-2">
+              <i data-lucide="users" class="w-3.5 h-3.5 text-sky-400"></i>
+              <span>Autores</span>
+            </span>
+            <div class="flex items-center gap-1.5">
+              <span id="authorsTotalCount" class="text-[10px] bg-black/40 text-gray-400 px-1.5 py-0.5 rounded font-mono">0</span>
+              <i id="authorsChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 text-gray-400 transition-transform"></i>
+            </div>
+          </button>
+          <ul id="authorsList" class="divide-y divide-calibre-border/40 text-xs max-h-56 overflow-y-auto"></ul>
+        </div>
+
+        <!-- SECCIÓN: ETIQUETAS -->
+        <div class="bg-[#1d1d1f] border border-calibre-border/80 rounded-lg overflow-hidden">
+          <button id="btnToggleTags" type="button" class="w-full px-3 py-2 bg-[#27272a] hover:bg-[#2f2f33] flex items-center justify-between text-xs font-semibold text-gray-200 transition-colors">
+            <span class="flex items-center gap-2">
+              <i data-lucide="tags" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span>Etiquetas</span>
+            </span>
+            <div class="flex items-center gap-1.5">
+              <span id="tagsTotalCount" class="text-[10px] bg-black/40 text-gray-400 px-1.5 py-0.5 rounded font-mono">0</span>
+              <i id="tagsChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 text-gray-400 transition-transform"></i>
+            </div>
+          </button>
+          <ul id="tagsList" class="divide-y divide-calibre-border/40 text-xs max-h-72 overflow-y-auto"></ul>
+        </div>
+
+        <!-- Resumen rápido de estado de sincronización -->
+        <div class="bg-[#1d1d1f] border border-calibre-border/80 rounded-lg p-2.5 text-[11px] text-gray-400 space-y-1.5">
+          <div class="font-semibold text-gray-300 flex items-center gap-1.5">
+            <i data-lucide="hard-drive-download" class="w-3.5 h-3.5 text-purple-400"></i>
+            <span>Estado en disco</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Sincronizados:</span>
+            <span id="syncedStatsCount" class="font-mono text-emerald-400 font-semibold">0</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Sin clonar:</span>
+            <span id="unsyncedStatsCount" class="font-mono text-rose-400 font-semibold">0</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- DIVISOR REDIMENSIONABLE IZQUIERDO -->
+    <div id="resizerLeft" class="resizer hidden lg:block" title="Arrastra para redimensionar panel de explorador"></div>
+
+    <!-- COLUMNA CENTRAL: TABLA DE REPOSITORIOS + CONSOLA DE ACTIVIDAD -->
+    <section id="paneTable" class="flex-1 flex flex-col bg-calibre-bg min-w-[280px] overflow-hidden">
+      <div class="flex-1 overflow-auto min-h-0">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-[#2c2c30] text-gray-300 sticky top-0 z-10 border-b border-calibre-border shadow-xs">
+            <tr>
+              <th class="py-2 px-2 w-9 text-center font-medium text-amber-400 border-r border-calibre-border/60" title="Anclar / Favorito">★</th>
+              <th class="py-2 px-2.5 w-10 text-center font-medium text-gray-400 border-r border-calibre-border/60">#</th>
+              <th data-sort="name" class="sort-header py-2 px-3 font-semibold cursor-pointer hover:bg-white/5 border-r border-calibre-border/60 transition-colors">
+                <div class="flex items-center justify-between gap-1">
+                  <span>Nombre</span>
+                  <span id="sort-icon-name" class="text-gray-500 text-[10px]">▲</span>
+                </div>
+              </th>
+              <th data-sort="updatedAt" class="sort-header py-2 px-3 font-semibold cursor-pointer hover:bg-white/5 border-r border-calibre-border/60 w-36 transition-colors">
+                <div class="flex items-center justify-between gap-1">
+                  <span>Última actualización</span>
+                  <span id="sort-icon-updatedAt" class="text-gray-500 text-[10px]"></span>
+                </div>
+              </th>
+              <th data-sort="stars" class="sort-header py-2 px-3 font-semibold cursor-pointer hover:bg-white/5 border-r border-calibre-border/60 w-28 text-right transition-colors">
+                <div class="flex items-center justify-end gap-1">
+                  <span>Estrellas</span>
+                  <span id="sort-icon-stars" class="text-gray-500 text-[10px]"></span>
+                </div>
+              </th>
+              <th data-sort="synced" class="sort-header py-2 px-3 font-semibold cursor-pointer hover:bg-white/5 w-28 text-center transition-colors">
+                <div class="flex items-center justify-center gap-1">
+                  <span>Status</span>
+                  <span id="sort-icon-synced" class="text-gray-500 text-[10px]"></span>
+                </div>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="repoTableBody" class="divide-y divide-calibre-border/40"></tbody>
+        </table>
+
+        <!-- Estado vacío -->
+        <div id="emptyTableState" class="hidden flex-col items-center justify-center py-14 px-4 text-center text-gray-400">
+          <i data-lucide="folder-search" class="w-12 h-12 text-gray-600 mb-3"></i>
+          <p class="text-sm font-medium text-gray-300">No se encontraron repositorios</p>
+          <p class="text-xs text-gray-500 mt-1">Prueba con otro término de búsqueda o limpia los filtros activos.</p>
+          <button id="btnEmptyReset" type="button" class="mt-4 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-medium">
+            Restablecer vista
+          </button>
+        </div>
+      </div>
+
+      <!-- TERMINAL / CONSOLA DE ACTIVIDAD EN TIEMPO REAL -->
+      <div id="activityConsolePanel" class="h-36 bg-[#131518] border-t border-calibre-border flex flex-col shrink-0">
+        <div class="bg-[#1e2126] border-b border-calibre-border/80 px-3 py-1 flex items-center justify-between text-[11px] shrink-0">
+          <div class="flex items-center gap-2 text-gray-300 font-medium">
+            <i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>Consola de Actividad Local</span>
+            <span class="text-[10px] font-mono text-gray-500 hidden sm:inline">download • sync • zip</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnClearConsole" type="button" class="text-[10px] text-gray-400 hover:text-gray-200 px-1.5 py-0.5 rounded hover:bg-white/5">
+              Limpiar log
+            </button>
+            <button id="btnCollapseConsole" type="button" class="text-gray-400 hover:text-gray-200 p-0.5 rounded hover:bg-white/5" title="Minimizar consola">
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+        <div id="activityConsoleOutput" class="flex-1 overflow-y-auto px-3 py-1.5 font-mono text-[11px] leading-relaxed space-y-0.5 select-text"></div>
+      </div>
+    </section>
+
+    <!-- DIVISOR REDIMENSIONABLE DERECHO -->
+    <div id="resizerRight" class="resizer hidden lg:block" title="Arrastra para redimensionar panel README.md"></div>
+
+    <!-- COLUMNA DERECHA: VISOR DE README.MD AL ESTILO GITHUB -->
+    <aside id="paneReadme" class="hidden lg:flex flex-col w-full lg:w-[34%] min-w-[260px] max-w-[650px] bg-gh-bg border-l border-calibre-border shrink-0 overflow-hidden">
+      <!-- Encabezado tipo archivo de GitHub con pestañas Vista previa / Markdown -->
+      <div class="bg-gh-canvas border-b border-gh-border px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="book-open" class="w-4 h-4 text-gh-muted shrink-0"></i>
+          <span id="readmeHeaderFilename" class="text-xs font-mono font-semibold text-gray-200 truncate">README.md</span>
+          <span id="readmeSyncBadge" class="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">Sincronizado</span>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <div class="inline-flex rounded-md bg-[#0d1117] border border-gh-border p-0.5 mr-1">
+            <button id="tabReadmePreview" type="button" class="text-[11px] px-2 py-0.5 rounded bg-white/10 text-white font-medium transition-colors">
+              Vista previa
+            </button>
+            <button id="tabReadmeMarkdown" type="button" class="text-[11px] px-2 py-0.5 rounded text-gh-muted hover:text-gray-200 transition-colors">
+              Markdown
+            </button>
+          </div>
+
+          <button id="btnCopyReadme" type="button" class="p-1 text-gh-muted hover:text-white rounded hover:bg-white/10 transition-colors" title="Copiar contenido del README.md">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          </button>
+          <button id="btnQuickEditReadme" type="button" class="p-1 text-gh-muted hover:text-sky-400 rounded hover:bg-white/10 transition-colors" title="Editar README y metadatos">
+            <i data-lucide="square-pen" class="w-3.5 h-3.5"></i>
+          </button>
+          <a id="readmeGithubLink" href="#" target="_blank" rel="noopener noreferrer" class="p-1 text-gh-muted hover:text-white rounded hover:bg-white/10 transition-colors" title="Abrir repositorio en GitHub">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+          </a>
+        </div>
+      </div>
+
+      <!-- Barra de metadatos rápidos -->
+      <div id="readmeMetaStrip" class="bg-[#12171e] border-b border-gh-border px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gh-muted shrink-0">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span class="flex items-center gap-1"><i data-lucide="user" class="w-3 h-3 text-sky-400"></i> <strong id="metaAuthor" class="text-gray-300 font-medium">—</strong></span>
+          <span class="flex items-center gap-1"><i data-lucide="star" class="w-3 h-3 text-amber-400"></i> <span id="metaStars">0</span></span>
+          <span class="flex items-center gap-1"><i data-lucide="code-2" class="w-3 h-3 text-purple-400"></i> <span id="metaLang">—</span></span>
+        </div>
+        <span id="metaLocalPath" class="font-mono text-[10px] text-gray-500 truncate max-w-[180px]"></span>
+      </div>
+
+      <!-- Contenido renderizado de README.md -->
+      <div id="readmeContentContainer" class="flex-1 overflow-y-auto p-4 bg-gh-bg">
+        <article id="readmeRendered" class="markdown-body"></article>
+        <pre id="readmeRawView" class="hidden font-mono text-xs text-gray-300 whitespace-pre-wrap leading-relaxed select-text"></pre>
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 4. PIE DE ESTADO (ESTILO CALIBRE)                                     -->
+  <!-- ===================================================================== -->
+  <footer class="bg-calibre-status border-t border-calibre-border px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400 shrink-0">
+    <div class="flex items-center gap-2 font-medium">
+      <span class="inline-flex items-center gap-1.5 text-gray-200">
+        <img src="assets/repositeca.png" alt="" class="w-4 h-4 rounded object-cover" />
+        <span>Repositeca</span>
+      </span>
+      <span class="text-gray-500">v1.0.0</span>
+      <span class="text-gray-600">|</span>
+      <span>creado por <strong class="text-gray-200 font-semibold">AKGeilani-tech</strong></span>
+      <span id="footerRepoCounter" class="font-mono text-blue-400 bg-blue-500/10 border border-blue-500/25 px-2 py-0.5 rounded ml-1">
+        [0 repos, 0 seleccionado]
+      </span>
+    </div>
+
+    <div class="hidden sm:flex items-center gap-3 text-gray-500">
+      <span id="footerSelectedName" class="truncate max-w-[260px] text-gray-400">Ningún repositorio seleccionado</span>
+      <span>•</span>
+      <span class="font-mono text-[10px]">UTF-8 • Local Vault</span>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODALES COMPLETOS                                                      -->
+  <!-- ===================================================================== -->
+
+  <!-- MODAL 1: AGREGAR REPOSITORIO -->
+  <div id="addRepoModal" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-[#252526] border border-calibre-border rounded-xl w-full max-w-xl shadow-2xl overflow-hidden">
+      <div class="bg-[#2d2d30] px-4 py-3 border-b border-calibre-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="folder-plus" class="w-5 h-5 text-emerald-400"></i>
+          <h3 class="text-sm font-semibold text-white">Agregar repositorio de GitHub</h3>
+        </div>
+        <button type="button" data-close-modal="addRepoModal" class="text-gray-400 hover:text-white p-1 rounded">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="addRepoForm" class="p-4 space-y-3 text-xs">
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">URL del repositorio en GitHub *</label>
+          <div class="flex gap-2">
+            <input id="addUrl" type="url" required placeholder="https://github.com/usuario/mi-proyecto" class="flex-1 bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+            <button id="btnAutoFillUrl" type="button" class="px-3 py-2 bg-white/10 hover:bg-white/15 text-gray-200 rounded-lg font-medium shrink-0">
+              Autocompletar
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Nombre del repositorio *</label>
+            <input id="addName" type="text" required placeholder="ej. ros2-lidar-slam" class="w-full bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+          </div>
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Autor / Propietario *</label>
+            <input id="addAuthor" type="text" required placeholder="ej. AKGeilani-tech" class="w-full bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Estrellas</label>
+            <input id="addStars" type="number" min="0" value="42" class="w-full bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 font-mono outline-none" />
+          </div>
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Lenguaje</label>
+            <input id="addLanguage" type="text" value="C++" placeholder="Python, C++, Rust..." class="w-full bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+          </div>
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Status inicial</label>
+            <select id="addSynced" class="w-full bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 outline-none">
+              <option value="false">No (Pendiente)</option>
+              <option value="true">Sí (Sincronizado)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">Etiquetas (separadas por coma)</label>
+          <input id="addTags" type="text" placeholder="ej. robotics, ros2, lidar, cpp" class="w-full bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+        </div>
+
+        <label class="flex items-center gap-2 p-2.5 rounded-lg bg-[#1e1e20] border border-calibre-border cursor-pointer hover:border-amber-500/40 transition-colors">
+          <input id="addFavorite" type="checkbox" class="rounded accent-amber-500" />
+          <span class="text-gray-200 font-medium flex items-center gap-1.5">
+            <i data-lucide="pin" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Marcar como favorito (anclar arriba)</span>
+          </span>
+        </label>
+
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">Contenido README.md (Markdown)</label>
+          <textarea id="addReadme" rows="5" placeholder="# Mi Repositorio&#10;&#10;Descripción del proyecto..." class="w-full bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 font-mono text-[11.5px] outline-none"></textarea>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-calibre-border">
+          <button type="button" data-close-modal="addRepoModal" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 font-medium">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Guardar en biblioteca</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: MODIFICAR METADATOS Y README -->
+  <div id="editMetaModal" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-[#252526] border border-calibre-border rounded-xl w-full max-w-xl shadow-2xl overflow-hidden">
+      <div class="bg-[#2d2d30] px-4 py-3 border-b border-calibre-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="file-pen-line" class="w-5 h-5 text-sky-400"></i>
+          <h3 class="text-sm font-semibold text-white">Modificar metadatos del repositorio</h3>
+        </div>
+        <button type="button" data-close-modal="editMetaModal" class="text-gray-400 hover:text-white p-1 rounded">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="editMetaForm" class="p-4 space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Nombre *</label>
+            <input id="editName" type="text" required class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+          </div>
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Autor *</label>
+            <input id="editAuthor" type="text" required class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">URL en GitHub *</label>
+          <div class="flex gap-2">
+            <input id="editUrl" type="url" required class="flex-1 bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+            <button id="btnEditAutoFill" type="button" class="px-3 py-2 bg-white/10 hover:bg-white/15 text-gray-200 rounded-lg font-medium shrink-0">Autocompletar</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Estrellas</label>
+            <input id="editStars" type="number" min="0" class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 font-mono outline-none" />
+          </div>
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Actualización</label>
+            <input id="editUpdatedAt" type="date" class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 font-mono outline-none" />
+          </div>
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Lenguaje</label>
+            <input id="editLanguage" type="text" class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+          </div>
+          <div>
+            <label class="block text-gray-300 font-medium mb-1">Status</label>
+            <select id="editSynced" class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 outline-none">
+              <option value="true">Sí (Verde)</option>
+              <option value="false">No (Rojo)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">Etiquetas (separadas por coma)</label>
+          <input id="editTags" type="text" class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
+        </div>
+
+        <label class="flex items-center gap-2 p-2.5 rounded-lg bg-[#1e1e20] border border-calibre-border cursor-pointer hover:border-amber-500/40 transition-colors">
+          <input id="editFavorite" type="checkbox" class="rounded accent-amber-500" />
+          <span class="text-gray-200 font-medium flex items-center gap-1.5">
+            <i data-lucide="pin" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Marcar como favorito (anclar arriba)</span>
+          </span>
+        </label>
+
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">README.md</label>
+          <textarea id="editReadme" rows="6" class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 font-mono text-[11.5px] outline-none"></textarea>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-calibre-border">
+          <button type="button" data-close-modal="editMetaModal" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 font-medium">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold">Aplicar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: ELIMINAR REPOSITORIO -->
+  <div id="deleteRepoModal" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-[#252526] border border-calibre-border rounded-xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="bg-[#2d2d30] px-4 py-3 border-b border-calibre-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="trash-2" class="w-5 h-5 text-rose-400"></i>
+          <h3 class="text-sm font-semibold text-white">Eliminar repositorio</h3>
+        </div>
+        <button type="button" data-close-modal="deleteRepoModal" class="text-gray-400 hover:text-white p-1 rounded">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-4 space-y-3 text-xs">
+        <p class="text-gray-300 leading-relaxed">
+          ¿Estás seguro de que deseas eliminar <strong id="deleteRepoTargetName" class="text-white font-mono"></strong> de la biblioteca de <strong class="text-gray-200">Repositeca</strong>?
+        </p>
+        <div class="bg-[#1b1b1d] border border-calibre-border rounded-lg p-2.5 text-[11px] text-gray-400">
+          Ruta local asociada: <span id="deleteModalPathDisplay" class="font-mono text-gray-300"></span>
+        </div>
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-calibre-border">
+          <button type="button" data-close-modal="deleteRepoModal" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 font-medium">Cancelar</button>
+          <button id="btnConfirmDelete" type="button" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold">Eliminar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: SELECCIONAR DIRECTORIO PARA CLONAR REPOSITORIO -->
+  <div id="cloneDirectoryModal" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-[#252526] border border-calibre-border rounded-xl w-full max-w-lg shadow-2xl overflow-hidden">
+      <div class="bg-[#2d2d30] px-4 py-3 border-b border-calibre-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="folder-git-2" class="w-5 h-5 text-amber-400"></i>
+          <h3 class="text-sm font-semibold text-white">Clonar Repositorio — Seleccionar Directorio</h3>
+        </div>
+        <button type="button" data-close-modal="cloneDirectoryModal" class="text-gray-400 hover:text-white p-1 rounded">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="cloneDirectoryForm" class="p-4 space-y-3.5 text-xs">
+        <div class="bg-[#1b1b1d] border border-calibre-border rounded-lg p-3 space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] uppercase tracking-wider text-gray-500 font-semibold">Repositorio origen</span>
+            <span id="cloneSourceAuthor" class="text-[11px] text-sky-400 font-medium">@autor</span>
+          </div>
+          <div id="cloneSourceName" class="text-sm font-semibold text-gray-100">nombre-repositorio</div>
+          <div id="cloneSourceUrl" class="font-mono text-[11px] text-gray-400 truncate">https://github.com/usuario/repo.git</div>
+        </div>
+
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">Origen de la clonación</label>
+          <select id="cloneSourceMode" class="w-full bg-[#181819] border border-calibre-border focus:border-amber-500 rounded-lg px-3 py-2 text-gray-100 outline-none">
+            <option value="remote">Repositorio de origen (GitHub)</option>
+            <option value="local">Biblioteca local (snapshot)</option>
+          </select>
+          <p id="cloneSourceHint" class="text-[10.5px] text-gray-500 mt-1">Desde GitHub descarga la instantánea; desde la biblioteca local copia la existente.</p>
+        </div>
+
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">Directorio base en disco local *</label>
+          <div class="flex gap-2">
+            <div class="relative flex-1 flex items-center">
+              <i data-lucide="folder-open" class="w-4 h-4 text-amber-400 absolute left-3 pointer-events-none"></i>
+              <input
+                id="cloneTargetBaseDir"
+                type="text"
+                required
+                placeholder="Selecciona o escribe una carpeta"
+                class="w-full bg-[#181819] border border-calibre-border focus:border-amber-500 rounded-lg pl-9 pr-3 py-2 font-mono text-[11.5px] text-gray-100 outline-none"
+              />
+            </div>
+            <button
+              id="btnBrowseDirectory"
+              type="button"
+              class="px-3 py-2 bg-[#323236] hover:bg-[#3e3e44] border border-calibre-border text-gray-100 rounded-lg font-medium flex items-center gap-1.5 shrink-0 transition-colors"
+              title="Abrir explorador de carpetas del sistema"
+            >
+              <i data-lucide="folder-search" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span>Examinar...</span>
+            </button>
+          </div>
+          <div id="nativeDirStatusHint" class="hidden mt-1.5 text-[11px] text-emerald-400 items-center gap-1">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+            <span>Permiso de escritura real concedido por el navegador para esta carpeta.</span>
+          </div>
+        </div>
+
+        <div id="simulatedFolderBrowser" class="bg-[#181819] border border-calibre-border rounded-lg p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] text-gray-400 px-1">
+            <span class="font-medium text-gray-300 flex items-center gap-1.5">
+              <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-sky-400"></i>
+              <span>Carpetas locales frecuentes</span>
+            </span>
+            <span class="text-[10px] text-gray-500">Haz clic para seleccionar</span>
+          </div>
+          <div id="quickFoldersList" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5"></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="flex items-start gap-2 p-2.5 rounded-lg bg-[#1e1e20] border border-calibre-border cursor-pointer hover:border-gray-600 transition-colors">
+            <input id="cloneCreateSubfolder" type="checkbox" checked class="mt-0.5 rounded accent-amber-500" />
+            <div>
+              <div class="font-medium text-gray-200">Crear subcarpeta del repo</div>
+              <div class="text-[10.5px] text-gray-400">Clona dentro de una carpeta con su nombre.</div>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-2 p-2.5 rounded-lg bg-[#1e1e20] border border-calibre-border cursor-pointer hover:border-gray-600 transition-colors">
+            <input id="cloneShallowDepth" type="checkbox" class="mt-0.5 rounded accent-amber-500" />
+            <div>
+              <div class="font-medium text-gray-200">Descarga superficial</div>
+              <div class="text-[10.5px] text-gray-400">No aplica: la instantánea ZIP ya está comprimida.</div>
+            </div>
+          </label>
+        </div>
+
+        <div class="bg-[#0d1117] border border-gh-border rounded-lg px-3 py-2">
+          <div class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold mb-0.5">Ruta final de destino en disco</div>
+          <div id="cloneFullDestinationPreview" class="font-mono text-[11.5px] text-emerald-400 break-all">
+            ~/Repositeca/GitHub_Vault/repo
+          </div>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-calibre-border">
+          <button type="button" data-close-modal="cloneDirectoryModal" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 font-medium transition-colors">
+            Cancelar
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold flex items-center gap-1.5 transition-colors shadow-sm">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Clonar</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 5: PROGRESO DE CLONACIÓN / SINCRONIZACIÓN -->
+  <div id="cloneProgressModal" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-[#1e1e1e] border border-calibre-border rounded-xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="bg-[#2b2b2b] px-4 py-2.5 border-b border-calibre-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="terminal" class="w-4 h-4 text-amber-400"></i>
+          <span id="cloneModalTitle" class="text-xs font-semibold text-gray-200">Sincronizando repositorio en disco local...</span>
+        </div>
+        <button type="button" data-close-modal="cloneProgressModal" class="text-gray-400 hover:text-white p-1 rounded">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div id="cloneTerminalOutput" class="bg-[#0d1117] border border-gh-border rounded-lg p-3 font-mono text-[11px] text-emerald-400 h-32 overflow-y-auto space-y-1"></div>
+        <div>
+          <div class="flex justify-between text-[11px] text-gray-400 mb-1">
+            <span id="cloneStepLabel">Conectando con github.com...</span>
+            <span id="clonePercentLabel" class="font-mono">0%</span>
+          </div>
+          <div class="w-full bg-black/50 rounded-full h-2 overflow-hidden border border-calibre-border">
+            <div id="cloneProgressBar" class="bg-emerald-500 h-full transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: CONFIGURACIÓN DE REPOSITECA -->
+  <div id="settingsModal" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-[#252526] border border-calibre-border rounded-xl w-full max-w-lg shadow-2xl overflow-hidden">
+      <div class="bg-[#2d2d30] px-4 py-3 border-b border-calibre-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="settings" class="w-5 h-5 text-slate-300"></i>
+          <h3 class="text-sm font-semibold text-white">Configuración de Repositeca</h3>
+        </div>
+        <button type="button" data-close-modal="settingsModal" class="text-gray-400 hover:text-white p-1 rounded">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="settingsForm" class="p-4 space-y-4 text-xs">
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">Directorio local predeterminado de la biblioteca</label>
+          <div class="flex items-center gap-2">
+            <i data-lucide="folder" class="w-4 h-4 text-sky-400 shrink-0"></i>
+            <input id="settingLocalPath" type="text" required placeholder="~/Repositeca/GitHub_Vault" class="flex-1 bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 font-mono text-[11.5px] outline-none" />
+          </div>
+          <p class="text-[11px] text-gray-500 mt-1">Ruta base donde se almacenarán los clones locales y paquetes exportados.</p>
+        </div>
+
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">GitHub Personal Access Token (Opcional)</label>
+          <input id="settingGithubToken" type="password" placeholder="ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 font-mono text-[11.5px] outline-none" />
+          <p class="text-[11px] text-gray-500 mt-1">Utilizado para repositorios privados o mayor límite de consultas.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <label class="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#1e1e20] border border-calibre-border cursor-pointer hover:border-gray-600 transition-colors">
+            <input id="settingAutoSync" type="checkbox" class="mt-0.5 rounded accent-emerald-500" />
+            <div>
+              <div class="font-medium text-gray-200">Sincronizar al iniciar</div>
+              <div class="text-[10.5px] text-gray-400">Registra verificación automática al abrir la app.</div>
+            </div>
+          </label>
+
+          <div class="p-2.5 rounded-lg bg-[#1e1e20] border border-calibre-border">
+            <label class="block font-medium text-gray-200 mb-1">Formato ZIP predeterminado</label>
+            <select id="settingZipMode" class="w-full bg-[#181819] border border-calibre-border rounded px-2 py-1 text-[11px] text-gray-200 outline-none">
+              <option value="full">Código + README + metadata.json</option>
+              <option value="clean">Solo código fuente y README</option>
+              <option value="docs">Solo README.md y metadata.json</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pt-3 flex items-center justify-end gap-2 border-t border-calibre-border">
+          <button type="button" data-close-modal="settingsModal" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 font-medium transition-colors">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium transition-colors flex items-center gap-1.5">
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span>Guardar configuración</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- NOTIFICACIONES FLOTANTES (TOAST) -->
+  <div id="toastContainer" class="fixed bottom-9 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- LÓGICA DE APLICACIÓN REPOSITECA (COMPLETA Y ENLAZADA)                 -->
+  <!-- ===================================================================== -->
+
+  <!-- PRIMER ARRANQUE -->
+  <div id="setupModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-[60] p-4">
+    <div class="bg-[#252526] border border-calibre-border rounded-xl w-full max-w-lg p-5 text-sm text-gray-200">
+      <h3 class="text-white font-semibold mb-2">Configurar AKG Repositeca</h3>
+      <p class="text-xs text-gray-400 mb-3">Elige la carpeta base donde se guardarán las instantáneas ZIP de tus repositorios. Se crearán subcarpetas por propietario y repositorio.</p>
+      <div class="flex gap-2">
+        <input id="setupPath" class="flex-1 bg-[#181819] border border-calibre-border rounded-lg px-3 py-2 text-xs font-mono text-gray-100 outline-none" />
+        <button id="setupBrowse" type="button" class="px-3 py-2 bg-white/10 hover:bg-white/15 rounded-lg text-xs font-medium">Examinar...</button>
+      </div>
+      <p id="setupError" class="text-rose-400 text-xs mt-2 hidden"></p>
+      <div class="flex justify-end gap-2 mt-4">
+        <button id="setupSave" type="button" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-semibold text-white">Crear biblioteca</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=AKG Repositeca
+Comment=Gestor local de repositorios GitHub
+Exec=akg-repositeca
+Icon=com.akgeilani.repositeca
+Terminal=false
+Type=Application
+Categories=Development;Utility;
+Keywords=github;git;repositories;library;repos;
+StartupNotify=true
+StartupWMClass=com.akgeilani.repositeca
