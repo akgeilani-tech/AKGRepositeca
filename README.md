@@ -1,5 +1,7 @@
 # AKG Repositeca
 
+<img src="docs/images/repositecaBannerV1.jpeg" alt="AKG Repositeca" width="100%" />
+
 Gestor local de repositorios GitHub para Linux x86_64. Guarda una instantánea
 ZIP de cada repositorio, extrae el README y los medios que este necesita, y
 mantiene un `metadata.json` portable en cada carpeta. Admite **varias
@@ -25,6 +27,23 @@ bibliotecas autocontenidas**: cada una lleva su propia base de datos y sus logs.
 - Exportación ZIP en modos `full`, `clean` y `docs`.
 - Token de GitHub opcional guardado en el llavero del sistema.
 - Interfaz offline, sin CDN.
+
+### Galería
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screen1.png" alt="Captura de pantalla 1" width="100%" /></td>
+    <td width="50%"><img src="docs/images/screen2.png" alt="Captura de pantalla 2" width="100%" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screen3.png" alt="Captura de pantalla 3" width="100%" /></td>
+    <td width="50%"><img src="docs/images/screen4.png" alt="Captura de pantalla 4" width="100%" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screen5.png" alt="Captura de pantalla 5" width="100%" /></td>
+    <td width="50%"></td>
+  </tr>
+</table>
 
 ## Estructura de la biblioteca
 
@@ -124,10 +143,7 @@ sesión. El demonio no está disponible dentro de Flatpak.
 - La reproducción de video depende de los códecs disponibles en WebKitGTK.
 - La sincronización diaria requiere systemd de usuario.
 - Flatpak no puede instalar el demonio systemd.
-- Las bibliotecas antiguas en `~/.local/share/com.akgeilani.repositeca/` no se
-  migran automáticamente; se puede crear una nueva biblioteca y reconstruir el
-  índice.
-- Windows/macOS no forman parte de v1.
+- Solo para Linux.
 
 ## Licencia
 
