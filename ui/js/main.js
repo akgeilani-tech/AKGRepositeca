@@ -21,6 +21,11 @@ const state = {
   syncing: false,
   operationId: null,
   setupOpen: false,
+  hasLibrary: false,
+  tokenLoaded: false,
+  libraryName: null,
+  libraryPath: null,
+  checkingOnOpen: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -182,7 +187,7 @@ function renderSidebar() {
     badge.classList.add("hidden");
     badge.classList.remove("flex");
   }
-  $("localPathDisplay").textContent = state.settings?.libraryRoot || "—";
+  $("localPathDisplay").textContent = state.libraryPath || "Sin biblioteca";
   if (updates > 0) {
     log(`${updates} repositorio(s) pendientes o actualizables.`, "warn");
   }
@@ -404,22 +409,32 @@ function closeModal(id) {
   syncModalState();
 }
 
-async function loadAppState() {
-  const payload = await invoke("get_app_state");
+function applyAppState(payload) {
   state.repos = payload.repos || [];
   state.settings = payload.settings;
   state.appInfo = payload.appInfo;
   state.daemonStatus = payload.daemonStatus;
+  state.hasLibrary = Boolean(payload.hasLibrary);
+  state.tokenLoaded = Boolean(payload.githubTokenLoaded);
+  state.libraryName = payload.libraryName || null;
+  state.libraryPath = payload.libraryPath || null;
   if (!state.selectedRepoId || !state.repos.some((r) => r.id === state.selectedRepoId)) {
     state.selectedRepoId = state.repos[0]?.id || null;
   }
-  $("localPathDisplay").textContent = state.settings?.libraryRoot || "—";
+  $("localPathDisplay").textContent = state.libraryPath || "Sin biblioteca";
+}
+
+async function loadAppState() {
+  const payload = await invoke("get_app_state");
+  applyAppState(payload);
   renderAll();
-  if (payload.needsSetup) showSetup();
+  if (!state.hasLibrary) {
+    showSetup();
+  } else {
+    setTimeout(() => checkLibraryOnOpen(), 400);
+  }
   if (payload.syncNow) {
     setTimeout(() => syncAll(), 300);
-  } else if (!payload.needsSetup && state.settings?.syncOnStart) {
-    setTimeout(() => syncAll(), 600);
   }
 }
 
@@ -434,8 +449,111 @@ async function refreshRepos() {
 function showSetup() {
   if (state.setupOpen) return;
   state.setupOpen = true;
-  $("setupPath").value = state.settings?.libraryRoot || "";
+  $("setupPath").value = state.libraryPath || "";
+  $("setupError").classList.add("hidden");
   openModal("setupModal");
+}
+
+async function inspectLibrary(path) {
+  return invoke("inspect_library", { path });
+}
+
+async function applyLibraryPayload(payload) {
+  applyAppState(payload);
+  await refreshRepos();
+  renderAll();
+  state.setupOpen = false;
+  closeModal("setupModal");
+  closeModal("settingsModal");
+  if (state.hasLibrary) {
+    setTimeout(() => checkLibraryOnOpen(), 400);
+  } else {
+    showSetup();
+  }
+}
+
+async function openLibraryFromPath(path, confirmSwitch = true) {
+  const inspection = await inspectLibrary(path);
+  if (!inspection.hasDb) {
+    toast(`No se encontró repositeca.db en ${inspection.path}. Usa “Crear biblioteca”.`, "warning");
+    return false;
+  }
+  const current = state.libraryName ? `Se cerrará la biblioteca actual "${state.libraryName}" y se abrirá "${inspection.name}". ` : "";
+  if (confirmSwitch && !window.confirm(`${current}¿Abrir la biblioteca "${inspection.name}"?`)) {
+    return false;
+  }
+  const payload = await invoke("open_library", {
+    input: { path: inspection.path, create: false },
+  });
+  await applyLibraryPayload(payload);
+  toast(`Biblioteca "${inspection.name}" abierta.`, "success");
+  log(`Biblioteca abierta: ${inspection.path}`, "info");
+  return true;
+}
+
+async function createLibraryFromPath(path) {
+  if (!path) {
+    toast("Selecciona una carpeta para la nueva biblioteca.", "warning");
+    return false;
+  }
+  const inspection = await inspectLibrary(path);
+  if (inspection.hasDb) {
+    return openLibraryFromPath(inspection.path, true);
+  }
+  const warning = inspection.empty
+    ? ""
+    : "La carpeta no está vacía. ";
+  if (!window.confirm(`${warning}¿Crear la biblioteca "${inspection.name}" en ${inspection.path}?`)) {
+    return false;
+  }
+  const payload = await invoke("open_library", {
+    input: { path: inspection.path, create: true },
+  });
+  await applyLibraryPayload(payload);
+  toast(`Biblioteca "${inspection.name}" creada.`, "success");
+  log(`Biblioteca creada: ${inspection.path}`, "info");
+  return true;
+}
+
+async function chooseLibrary(kind = "open") {
+  const path = await invoke("pick_folder", { defaultPath: state.libraryPath || null });
+  if (!path) return false;
+  return kind === "create"
+    ? createLibraryFromPath(path)
+    : openLibraryFromPath(path, true);
+}
+
+async function closeLibrary() {
+  if (!state.hasLibrary) return;
+  if (!window.confirm(`¿Cerrar la biblioteca "${state.libraryName}"? No se borrarán archivos.`)) {
+    return;
+  }
+  const payload = await invoke("close_library");
+  applyAppState(payload);
+  renderAll();
+  closeModal("settingsModal");
+  showSetup();
+  toast("Biblioteca cerrada. Puedes abrir otra.", "info");
+}
+
+async function checkLibraryOnOpen() {
+  if (!state.hasLibrary || state.checkingOnOpen) return;
+  state.checkingOnOpen = true;
+  try {
+    const summary = await invoke("check_updates");
+    const pending = (summary.updates || 0) + (summary.notDownloaded || 0);
+    if (pending > 0) {
+      const yes = window.confirm(
+        `Hay ${pending} repositorio(s) sin sincronizar o actualizables. ¿Sincronizar ahora?`,
+      );
+      if (yes) await syncAll();
+      else log("El usuario decidió no sincronizar al abrir la biblioteca.", "info");
+    }
+  } catch (err) {
+    log(`No se pudo comprobar el estado de la biblioteca: ${err}`, "warn");
+  } finally {
+    state.checkingOnOpen = false;
+  }
 }
 
 async function saveSetup() {
@@ -446,25 +564,25 @@ async function saveSetup() {
     return;
   }
   try {
-    const settings = await invoke("save_settings", {
-      input: {
-        libraryRoot: path,
-        syncOnStart: false,
-        daemonEnabled: false,
-        dailySyncTime: "09:00",
-        notifyOnlyUpdates: true,
-        zipMode: "full",
-        githubToken: null,
-        clearToken: false,
-      },
-    });
-    state.settings = settings;
-    await addQuickFolder(settings.libraryRoot);
-    state.setupOpen = false;
-    closeModal("setupModal");
-    $("localPathDisplay").textContent = settings.libraryRoot;
-    toast("Biblioteca creada.", "success");
-    log(`Biblioteca configurada en ${settings.libraryRoot}.`, "success");
+    const ok = await createLibraryFromPath(path);
+    if (!ok) return;
+    await addQuickFolder(state.libraryPath);
+    openAddModal();
+  } catch (err) {
+    $("setupError").textContent = String(err);
+    $("setupError").classList.remove("hidden");
+  }
+}
+
+async function setupOpenLibrary() {
+  const path = $("setupPath").value.trim();
+  if (!path) {
+    $("setupError").textContent = "Elige una carpeta.";
+    $("setupError").classList.remove("hidden");
+    return;
+  }
+  try {
+    await openLibraryFromPath(path, false);
   } catch (err) {
     $("setupError").textContent = String(err);
     $("setupError").classList.remove("hidden");
@@ -644,10 +762,15 @@ async function toggleFavorite(id) {
   }
 }
 
-function openAddModal() {
+async function openAddModal() {
+  if (!state.hasLibrary) {
+    const opened = await chooseLibrary("create");
+    if (!opened) return;
+  }
   $("addRepoForm").reset();
   $("addStars").value = "0";
   $("addLanguage").value = "";
+  $("addAbout").value = "";
   $("addSynced").value = "false";
   $("addSynced").disabled = true;
   $("addReadme").disabled = true;
@@ -670,6 +793,7 @@ async function autofill() {
     $("addAuthor").value = meta.owner || "";
     $("addStars").value = meta.stars ?? 0;
     $("addLanguage").value = meta.language || "";
+    $("addAbout").value = meta.description || "";
     if (Array.isArray(meta.topics) && meta.topics.length > 0) {
       $("addTags").value = meta.topics.join(", ");
     }
@@ -708,6 +832,7 @@ function openEditModal() {
   $("editName").value = repo.name;
   $("editAuthor").value = repo.owner;
   $("editUrl").value = repo.url;
+  $("editAbout").value = repo.description || "";
   $("editStars").value = repo.stars || 0;
   $("editUpdatedAt").value = (repo.remoteUpdatedAt || repo.updatedAt || "").slice(0, 10);
   $("editLanguage").value = repo.language || "";
@@ -732,6 +857,7 @@ async function editAutoFill() {
     $("editUrl").value = meta.url || repo.url;
     $("editStars").value = meta.stars ?? repo.stars ?? 0;
     $("editLanguage").value = meta.language || repo.language || "";
+    $("editAbout").value = meta.description || repo.description || "";
     $("editUpdatedAt").value = (meta.updatedAt || "").slice(0, 10);
     if (Array.isArray(meta.topics) && meta.topics.length > 0) {
       $("editTags").value = meta.topics.join(", ");
@@ -756,6 +882,7 @@ async function submitEdit(event) {
         favorite: $("editFavorite").checked,
         stars: Number($("editStars").value) || 0,
         language: $("editLanguage").value,
+        description: $("editAbout").value,
         readmePreview: $("editReadme").value,
         remoteUpdatedAt: $("editUpdatedAt").value || null,
       },
@@ -831,10 +958,16 @@ async function exportSelected() {
 }
 
 function openSettingsModal() {
-  $("settingLocalPath").value = state.settings?.libraryRoot || "";
+  $("settingLocalPath").value = state.libraryPath || "Sin biblioteca";
+  $("settingLocalPath").readOnly = true;
   $("settingGithubToken").value = "";
-  $("settingGithubToken").placeholder = state.settings?.githubTokenSaved ? "Token guardado; deja vacío para conservarlo" : "ghp_... (opcional)";
-  $("settingAutoSync").checked = Boolean(state.settings?.syncOnStart);
+  $("settingGithubToken").placeholder = state.tokenLoaded
+    ? "Token cargado; deja vacío para conservarlo"
+    : state.settings?.githubTokenSaved
+      ? "Token guardado; vuelve a introducirlo si no se cargó"
+      : "ghp_... (opcional)";
+  renderTokenStatus();
+  checkTokenStatus();
   $("settingZipMode").value = state.settings?.zipMode || "full";
   ensureDaemonFields();
   $("settingDaemon").checked = Boolean(state.settings?.daemonEnabled);
@@ -842,6 +975,45 @@ function openSettingsModal() {
   $("settingNotifyOnlyUpdates").checked = state.settings?.notifyOnlyUpdates !== false;
   $("daemonStatusText").textContent = state.daemonStatus?.message || "";
   openModal("settingsModal");
+}
+
+function renderTokenStatus() {
+  const el = $("settingTokenStatus");
+  if (!el) return;
+  const login = state.settings?.githubLogin;
+  if (state.tokenLoaded) {
+    el.textContent = login ? `Token cargado (${login})` : "Token cargado en el llavero";
+    el.className = "text-[11px] mt-1 text-emerald-400";
+  } else if (state.settings?.githubTokenSaved) {
+    el.textContent = "Token guardado, pero no cargado en esta sesión";
+    el.className = "text-[11px] mt-1 text-amber-400";
+  } else {
+    el.textContent = "Sin token cargado";
+    el.className = "text-[11px] mt-1 text-gray-500";
+  }
+}
+
+async function checkTokenStatus() {
+  const el = $("settingTokenStatus");
+  if (!el || !state.tokenLoaded) return;
+  el.textContent = "Comprobando token...";
+  el.className = "text-[11px] mt-1 text-gray-400";
+  try {
+    const status = await invoke("get_token_status");
+    if (status.valid) {
+      el.textContent = status.login ? `Token válido (${status.login})` : "Token válido";
+      el.className = "text-[11px] mt-1 text-emerald-400";
+    } else if (status.present) {
+      el.textContent = status.message || "Token caducado o inválido";
+      el.className = "text-[11px] mt-1 text-amber-400";
+    } else {
+      el.textContent = "Sin token cargado";
+      el.className = "text-[11px] mt-1 text-gray-500";
+    }
+  } catch (err) {
+    el.textContent = "Token cargado; no se pudo verificar";
+    el.className = "text-[11px] mt-1 text-amber-400";
+  }
 }
 
 function ensureDaemonFields() {
@@ -867,12 +1039,16 @@ function ensureDaemonFields() {
 
 async function submitSettings(event) {
   event.preventDefault();
+  if (!state.hasLibrary) {
+    toast("Abre una biblioteca antes de guardar la configuración.", "warning");
+    return;
+  }
   const token = $("settingGithubToken").value.trim();
   try {
     const settings = await invoke("save_settings", {
       input: {
-        libraryRoot: $("settingLocalPath").value.trim(),
-        syncOnStart: $("settingAutoSync").checked,
+        libraryRoot: state.libraryPath || "",
+        syncOnStart: false,
         daemonEnabled: $("settingDaemon").checked,
         dailySyncTime: $("settingDailyTime").value || "09:00",
         notifyOnlyUpdates: $("settingNotifyOnlyUpdates").checked,
@@ -882,11 +1058,12 @@ async function submitSettings(event) {
       },
     });
     state.settings = settings;
+    state.tokenLoaded = Boolean(settings.githubTokenSaved) || Boolean(token) || state.tokenLoaded;
     state.daemonStatus = await invoke("get_daemon_status");
     closeModal("settingsModal");
-    $("localPathDisplay").textContent = settings.libraryRoot;
+    $("localPathDisplay").textContent = state.libraryPath || "Sin biblioteca";
     toast("Configuración guardada.", "success");
-    log(`Configuración actualizada. Biblioteca: ${settings.libraryRoot}.`, "info");
+    log(`Configuración actualizada. Biblioteca: ${state.libraryPath || "—"}.`, "info");
   } catch (err) {
     toast(String(err), "error");
   }
@@ -973,6 +1150,9 @@ function bindEvents() {
     if (path) $("setupPath").value = path;
   });
   $("setupSave").addEventListener("click", saveSetup);
+  $("setupOpen").addEventListener("click", setupOpenLibrary);
+  $("btnOpenLibrary").addEventListener("click", () => chooseLibrary("open"));
+  $("btnCloseLibrary").addEventListener("click", closeLibrary);
 
   $("searchInput").addEventListener("input", (e) => {
     state.searchQuery = e.target.value;
@@ -1179,7 +1359,7 @@ async function init() {
   bindEvents();
   try {
     await loadAppState();
-    log("AKG Repositeca v1.0.0 inicializada.", "info");
+    log("AKG Repositeca v1.1.5 inicializada.", "info");
   } catch (err) {
     toast(String(err), "error");
     log(String(err), "error");

@@ -26,6 +26,24 @@ pub fn app_cache_dir() -> PathBuf {
         .join("com.akgeilani.repositeca")
 }
 
+pub fn config_dir() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| home_dir().join(".config"))
+        .join("com.akgeilani.repositeca")
+}
+
+pub fn active_library_file() -> PathBuf {
+    config_dir().join("active-library")
+}
+
+pub fn library_db_path(base: &Path) -> PathBuf {
+    base.join("repositeca.db")
+}
+
+pub fn library_logs_dir(base: &Path) -> PathBuf {
+    base.join("logs")
+}
+
 pub fn expand_tilde(input: &str) -> PathBuf {
     let trimmed = input.trim();
     if trimmed == "~" {

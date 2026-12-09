@@ -1,9 +1,9 @@
-use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::github::GithubClient;
+use crate::logging::SharedLog;
 use crate::models::{DaemonStatus, MetadataFile};
 use crate::notify;
-use crate::paths::{app_data_dir, expand_tilde, home_dir};
+use crate::paths::{expand_tilde, home_dir};
 use crate::sync;
 use crate::token_store::TokenManager;
 use std::path::{Path, PathBuf};
@@ -177,13 +177,17 @@ fn valid_time(time: &str) -> bool {
     re.is_match(time)
 }
 
-pub async fn run_daemon_check() -> AppResult<()> {
+pub async fn run_daemon_check(log: SharedLog) -> AppResult<()> {
     if is_flatpak() {
         return Ok(());
     }
-    let data = app_data_dir();
-    std::fs::create_dir_all(&data)?;
-    let db = Db::open(&data.join("repositeca.db"))?;
+    let Some(base) = crate::library::read_active() else {
+        return Ok(());
+    };
+    let library = crate::library::open_existing(&base)?;
+    library.db.rebase_library(&library.base).await?;
+    log.set_file(Some(&crate::library::log_path(&library.base)))?;
+    let db = library.db.clone();
     let settings = db.get_settings().await?;
     if !settings.daemon_enabled {
         return Ok(());

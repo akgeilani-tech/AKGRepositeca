@@ -9,6 +9,8 @@ pub mod error;
 pub mod export;
 pub mod gitclone;
 pub mod github;
+pub mod library;
+pub mod logging;
 pub mod models;
 pub mod notify;
 pub mod paths;
@@ -23,7 +25,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{Emitter, Manager, WindowEvent};
 
 pub fn run() {
-    init_logging();
+    let log = logging::init();
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--daemon-check") {
         let rt = match tokio::runtime::Runtime::new() {
@@ -33,7 +35,7 @@ pub fn run() {
                 std::process::exit(1);
             }
         };
-        match rt.block_on(daemon::run_daemon_check()) {
+        match rt.block_on(daemon::run_daemon_check(log.clone())) {
             Ok(()) => {}
             Err(e) => {
                 tracing::error!("daemon-check falló: {e}");
@@ -67,17 +69,19 @@ pub fn run() {
             }
         }))
         .setup(move |app| {
-            let state = tauri::async_runtime::block_on(AppState::initialize(start_mode))?;
+            let state =
+                tauri::async_runtime::block_on(AppState::initialize(start_mode, log.clone()))?;
             app.manage(state);
-            let settings =
-                tauri::async_runtime::block_on(app.state::<AppState>().settings_snapshot());
-            let root = paths::expand_tilde(&settings.library_root);
-            if root.exists() {
-                let _ = app.asset_protocol_scope().allow_directory(&root, true);
+            let library = tauri::async_runtime::block_on(app.state::<AppState>().library());
+            if let Some(lib) = &library {
+                let _ = app.asset_protocol_scope().allow_directory(&lib.base, true);
             }
             if let Some(window) = app.get_webview_window("main") {
                 if let Some(icon) = app.default_window_icon() {
                     let _ = window.set_icon(icon.clone());
+                }
+                if let Some(lib) = &library {
+                    let _ = window.set_title(&format!("AKG Repositeca - {}", lib.name));
                 }
             }
             match start_mode {
@@ -115,6 +119,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_app_state,
             commands::list_repos,
+            commands::inspect_library,
+            commands::open_library,
+            commands::close_library,
             commands::fetch_github_metadata,
             commands::add_repo,
             commands::update_repo,
@@ -133,6 +140,7 @@ pub fn run() {
             commands::open_url,
             commands::open_repo_folder,
             commands::copy_text,
+            commands::get_token_status,
             commands::get_settings,
             commands::save_settings,
             commands::add_quick_folder,
@@ -145,16 +153,6 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar AKG Repositeca");
-}
-
-fn init_logging() {
-    let dir = paths::app_data_dir().join("logs");
-    let _ = std::fs::create_dir_all(&dir);
-    let appender = tracing_appender::rolling::daily(dir, "repositeca.log");
-    let _ = tracing_subscriber::fmt()
-        .with_writer(appender)
-        .with_ansi(false)
-        .try_init();
 }
 
 fn show_window(app: &tauri::AppHandle) {

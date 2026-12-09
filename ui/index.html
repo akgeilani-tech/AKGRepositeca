@@ -35,8 +35,6 @@
     .markdown-body video {
       max-width: 100% !important;
       max-height: 360px !important;
-      width: auto !important;
-      height: auto !important;
       object-fit: contain;
       display: block;
     }
@@ -544,7 +542,7 @@
         <img src="assets/repositeca.png" alt="" class="w-4 h-4 rounded object-cover" />
         <span>Repositeca</span>
       </span>
-      <span class="text-gray-500">v1.0.0</span>
+      <span class="text-gray-500">v1.1.5</span>
       <span class="text-gray-600">|</span>
       <span>creado por <strong class="text-gray-200 font-semibold">AKGeilani-tech</strong></span>
       <span id="footerRepoCounter" class="font-mono text-blue-400 bg-blue-500/10 border border-blue-500/25 px-2 py-0.5 rounded ml-1">
@@ -617,6 +615,11 @@
         </div>
 
         <div>
+          <label class="block text-gray-300 font-medium mb-1">About / Descripción (GitHub)</label>
+          <textarea id="addAbout" rows="2" readonly class="w-full bg-[#181819] border border-calibre-border rounded-lg px-3 py-2 text-gray-300 outline-none" placeholder="Se obtiene de GitHub al autocompletar."></textarea>
+        </div>
+
+        <div>
           <label class="block text-gray-300 font-medium mb-1">Etiquetas (separadas por coma)</label>
           <input id="addTags" type="text" placeholder="ej. robotics, ros2, lidar, cpp" class="w-full bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
         </div>
@@ -673,6 +676,11 @@
             <input id="editUrl" type="url" required class="flex-1 bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 outline-none" />
             <button id="btnEditAutoFill" type="button" class="px-3 py-2 bg-white/10 hover:bg-white/15 text-gray-200 rounded-lg font-medium shrink-0">Autocompletar</button>
           </div>
+        </div>
+
+        <div>
+          <label class="block text-gray-300 font-medium mb-1">About / Descripción (GitHub)</label>
+          <textarea id="editAbout" rows="2" class="w-full bg-[#181819] border border-calibre-border focus:border-emerald-500 rounded-lg px-3 py-2 text-gray-100 outline-none"></textarea>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -903,29 +911,27 @@
 
       <form id="settingsForm" class="p-4 space-y-4 text-xs">
         <div>
-          <label class="block text-gray-300 font-medium mb-1">Directorio local predeterminado de la biblioteca</label>
+          <label class="block text-gray-300 font-medium mb-1">Biblioteca actual</label>
           <div class="flex items-center gap-2">
             <i data-lucide="folder" class="w-4 h-4 text-sky-400 shrink-0"></i>
-            <input id="settingLocalPath" type="text" required placeholder="~/Repositeca/GitHub_Vault" class="flex-1 bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 font-mono text-[11.5px] outline-none" />
+            <input id="settingLocalPath" type="text" readonly class="flex-1 bg-[#181819] border border-calibre-border rounded-lg px-3 py-2 text-gray-100 font-mono text-[11.5px] outline-none" />
+            <button id="btnOpenLibrary" type="button" class="px-3 py-2 bg-white/10 hover:bg-white/15 rounded-lg font-medium shrink-0">Abrir Biblioteca</button>
+            <button id="btnCloseLibrary" type="button" class="px-3 py-2 bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/30 text-rose-200 rounded-lg font-medium shrink-0">Cerrar Biblioteca</button>
           </div>
-          <p class="text-[11px] text-gray-500 mt-1">Ruta base donde se almacenarán los clones locales y paquetes exportados.</p>
+          <p class="text-[11px] text-gray-500 mt-1">La base de datos y los logs viven dentro de esta carpeta. Cerrar no borra la biblioteca.</p>
         </div>
 
         <div>
           <label class="block text-gray-300 font-medium mb-1">GitHub Personal Access Token (Opcional)</label>
           <input id="settingGithubToken" type="password" placeholder="ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" class="w-full bg-[#181819] border border-calibre-border focus:border-sky-500 rounded-lg px-3 py-2 text-gray-100 font-mono text-[11.5px] outline-none" />
+          <p id="settingTokenStatus" class="text-[11px] mt-1 text-gray-500">Sin token cargado</p>
           <p class="text-[11px] text-gray-500 mt-1">Utilizado para repositorios privados o mayor límite de consultas.</p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <label class="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#1e1e20] border border-calibre-border cursor-pointer hover:border-gray-600 transition-colors">
-            <input id="settingAutoSync" type="checkbox" class="mt-0.5 rounded accent-emerald-500" />
-            <div>
-              <div class="font-medium text-gray-200">Sincronizar al iniciar</div>
-              <div class="text-[10.5px] text-gray-400">Registra verificación automática al abrir la app.</div>
-            </div>
-          </label>
-
+          <div class="p-2.5 rounded-lg bg-[#1e1e20] border border-calibre-border text-[10.5px] text-gray-400">
+            Al abrir una biblioteca se comprueba su estado y se pregunta si quieres sincronizar. No se sincroniza automáticamente.
+          </div>
           <div class="p-2.5 rounded-lg bg-[#1e1e20] border border-calibre-border">
             <label class="block font-medium text-gray-200 mb-1">Formato ZIP predeterminado</label>
             <select id="settingZipMode" class="w-full bg-[#181819] border border-calibre-border rounded px-2 py-1 text-[11px] text-gray-200 outline-none">
@@ -957,14 +963,15 @@
   <!-- PRIMER ARRANQUE -->
   <div id="setupModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-[60] p-4">
     <div class="bg-[#252526] border border-calibre-border rounded-xl w-full max-w-lg p-5 text-sm text-gray-200">
-      <h3 class="text-white font-semibold mb-2">Configurar AKG Repositeca</h3>
-      <p class="text-xs text-gray-400 mb-3">Elige la carpeta base donde se guardarán las instantáneas ZIP de tus repositorios. Se crearán subcarpetas por propietario y repositorio.</p>
+      <h3 class="text-white font-semibold mb-2">Abrir o crear biblioteca</h3>
+      <p class="text-xs text-gray-400 mb-3">Selecciona la carpeta de una biblioteca existente o una carpeta vacía para crear una nueva. La base de datos y los logs se guardan dentro de esa carpeta.</p>
       <div class="flex gap-2">
-        <input id="setupPath" class="flex-1 bg-[#181819] border border-calibre-border rounded-lg px-3 py-2 text-xs font-mono text-gray-100 outline-none" />
+        <input id="setupPath" class="flex-1 bg-[#181819] border border-calibre-border rounded-lg px-3 py-2 text-xs font-mono text-gray-100 outline-none" placeholder="Carpeta de la biblioteca" />
         <button id="setupBrowse" type="button" class="px-3 py-2 bg-white/10 hover:bg-white/15 rounded-lg text-xs font-medium">Examinar...</button>
       </div>
       <p id="setupError" class="text-rose-400 text-xs mt-2 hidden"></p>
       <div class="flex justify-end gap-2 mt-4">
+        <button id="setupOpen" type="button" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-xs font-semibold text-white">Abrir biblioteca</button>
         <button id="setupSave" type="button" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-semibold text-white">Crear biblioteca</button>
       </div>
     </div>

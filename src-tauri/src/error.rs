@@ -36,6 +36,12 @@ pub enum AppError {
     TargetExists(String),
     #[error("El repositorio no tiene una instantánea local")]
     NotDownloaded,
+    #[error("No hay ninguna biblioteca abierta")]
+    NoLibraryOpen,
+    #[error("No se encontró la biblioteca: {0}")]
+    LibraryNotFound(String),
+    #[error("Ya existe una biblioteca en: {0}")]
+    LibraryExists(String),
     #[error("Error de exportación: {0}")]
     Export(String),
     #[error("Error interno: {0}")]

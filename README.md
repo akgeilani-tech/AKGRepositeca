@@ -2,7 +2,8 @@
 
 Gestor local de repositorios GitHub para Linux x86_64. Guarda una instantánea
 ZIP de cada repositorio, extrae el README y los medios que este necesita, y
-mantiene un `metadata.json` portable en cada carpeta.
+mantiene un `metadata.json` portable en cada carpeta. Admite **varias
+bibliotecas autocontenidas**: cada una lleva su propia base de datos y sus logs.
 
 - **Autor:** Ahmed Geilani
 - **Repositorio:** https://github.com/akgeilani-tech/AKGRepositeca
@@ -11,6 +12,7 @@ mantiene un `metadata.json` portable en cada carpeta.
 
 ## Funciones
 
+- Varias bibliotecas autocontenidas: abrir, crear y cerrar desde Configuración.
 - Biblioteca local con autores, etiquetas, favoritos, búsqueda y filtros.
 - Alta por URL de GitHub con autocompletado de metadatos y README.
 - Descarga de instantáneas ZIP por repositorio.
@@ -19,7 +21,7 @@ mantiene un `metadata.json` portable en cada carpeta.
 - Sincronización manual y comprobación de actualizaciones.
 - Demonio diario opcional mediante timer de usuario systemd.
 - Notificaciones de escritorio con acciones.
-- Eliminación de la biblioteca con opción explícita de borrar del disco.
+- Eliminación de repositorios con opción explícita de borrar del disco.
 - Exportación ZIP en modos `full`, `clean` y `docs`.
 - Token de GitHub opcional guardado en el llavero del sistema.
 - Interfaz offline, sin CDN.
@@ -27,15 +29,20 @@ mantiene un `metadata.json` portable en cada carpeta.
 ## Estructura de la biblioteca
 
 ```text
-<library_root>/<owner>/<repo>/
-├── README.md
-├── metadata.json
-├── <repo>.zip
-└── <medios locales referenciados por README>
+<Biblioteca>/
+├── repositeca.db
+├── logs/repositeca.log
+└── <owner>/<repo>/
+    ├── README.md
+    ├── metadata.json
+    ├── <repo>.zip
+    └── <medios locales referenciados por README>
 ```
 
-Cada carpeta es gestionada por la app. El README se muestra en la interfaz,
-pero no se edita desde ella en v1.
+La ruta de la biblioteca abierta se recuerda en
+`~/.config/com.akgeilani.repositeca/active-library`. Cada carpeta es gestionada
+por la app. El README se muestra en la interfaz, pero no se edita desde ella en
+v1. El campo `description` de `metadata.json` es el “About” del repositorio.
 
 ## Requisitos
 
@@ -117,6 +124,9 @@ sesión. El demonio no está disponible dentro de Flatpak.
 - La reproducción de video depende de los códecs disponibles en WebKitGTK.
 - La sincronización diaria requiere systemd de usuario.
 - Flatpak no puede instalar el demonio systemd.
+- Las bibliotecas antiguas en `~/.local/share/com.akgeilani.repositeca/` no se
+  migran automáticamente; se puede crear una nueva biblioteca y reconstruir el
+  índice.
 - Windows/macOS no forman parte de v1.
 
 ## Licencia

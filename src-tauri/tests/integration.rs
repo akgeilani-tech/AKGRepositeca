@@ -4,6 +4,7 @@ use akg_repositeca_lib::db::Db;
 use akg_repositeca_lib::export;
 use akg_repositeca_lib::gitclone;
 use akg_repositeca_lib::github::GithubClient;
+use akg_repositeca_lib::library;
 use akg_repositeca_lib::models::*;
 use akg_repositeca_lib::sync;
 use httpmock::prelude::*;
@@ -34,6 +35,13 @@ fn fake_zip() -> Vec<u8> {
             .start_file("owner-repo-abc123/videos/demo.mp4", options)
             .unwrap();
         writer.write_all(b"fake-mp4-data").unwrap();
+        writer
+            .add_symlink(
+                "owner-repo-abc123/benchmark/locomo/claudecode/import_to_ov.py",
+                "../../../../README.md",
+                options,
+            )
+            .unwrap();
         writer.finish().unwrap();
     }
     cursor.into_inner()
@@ -142,6 +150,9 @@ async fn creates_snapshot_with_readme_and_media() {
     assert!(target.join("repo.zip").exists());
     assert!(target.join("images/logo.png").exists());
     assert!(target.join("videos/demo.mp4").exists());
+    assert!(!target
+        .join("benchmark/locomo/claudecode/import_to_ov.py")
+        .exists());
 
     let metadata: MetadataFile =
         serde_json::from_str(&std::fs::read_to_string(target.join("metadata.json")).unwrap())
@@ -363,4 +374,29 @@ async fn git_clone_creates_real_repository_from_snapshot() {
         .output()
         .unwrap();
     assert!(output.status.success());
+}
+
+#[tokio::test]
+async fn library_db_lives_in_base_and_rebases_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("MiBiblioteca");
+    std::fs::create_dir_all(&base).unwrap();
+    let lib = library::create_new(&base).unwrap();
+    assert_eq!(lib.name, "MiBiblioteca");
+    assert!(base.join("repositeca.db").exists());
+
+    let old_base = temp.path().join("OldLib");
+    let mut repo = sample_repo();
+    repo.local_path = Some(old_base.join("owner/repo").to_string_lossy().to_string());
+    lib.db.insert_repo(&repo).await.unwrap();
+    lib.db
+        .set_setting("library_root", &old_base.to_string_lossy())
+        .await
+        .unwrap();
+    lib.db.rebase_library(&base).await.unwrap();
+    let loaded = lib.db.get_repo(&repo.id).await.unwrap().unwrap();
+    assert_eq!(
+        loaded.local_path,
+        Some(base.join("owner/repo").to_string_lossy().to_string())
+    );
 }

@@ -212,15 +212,14 @@ pub async fn create_snapshot(
     for i in 0..archive.len() {
         let entry = archive.by_index(i)?;
         let name = entry.name().to_string();
-        if !entry.is_dir() && normalize_relative(name.trim_end_matches('/')).is_none() {
-            return Err(AppError::Zip(format!("ruta insegura en ZIP: {name}")));
-        }
         if let Some(mode) = entry.unix_mode() {
             if mode & 0o170000 == 0o120000 {
-                return Err(AppError::Zip(format!(
-                    "el ZIP contiene un enlace simbólico: {name}"
-                )));
+                tracing::warn!("se omite enlace simbólico en el ZIP: {name}");
+                continue;
             }
+        }
+        if !entry.is_dir() && normalize_relative(name.trim_end_matches('/')).is_none() {
+            return Err(AppError::Zip(format!("ruta insegura en ZIP: {name}")));
         }
         names.push(name);
     }
@@ -353,8 +352,14 @@ fn find_readme_entry(
 ) -> AppResult<String> {
     if let Some(preferred) = preferred {
         let candidate = format!("{prefix}{preferred}");
-        if archive.by_name(&candidate).is_ok() {
-            return Ok(preferred.to_string());
+        if let Ok(entry) = archive.by_name(&candidate) {
+            let is_symlink = entry
+                .unix_mode()
+                .map(|mode| mode & 0o170000 == 0o120000)
+                .unwrap_or(false);
+            if !is_symlink {
+                return Ok(preferred.to_string());
+            }
         }
     }
     let mut any: Option<String> = None;
@@ -362,6 +367,11 @@ fn find_readme_entry(
         let entry = archive.by_index(i)?;
         if entry.is_dir() {
             continue;
+        }
+        if let Some(mode) = entry.unix_mode() {
+            if mode & 0o170000 == 0o120000 {
+                continue;
+            }
         }
         let name = entry.name();
         let Some(relative) = name.strip_prefix(prefix) else {

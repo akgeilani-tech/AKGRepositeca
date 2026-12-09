@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub const APP_VERSION: &str = "1.0.0";
+pub const APP_VERSION: &str = "1.1.5";
 pub const SCHEMA_VERSION: u32 = 1;
 
 pub const STATE_NOT_DOWNLOADED: &str = "not_downloaded";
@@ -117,6 +117,8 @@ pub struct UpdateRepoInput {
     pub stars: Option<i64>,
     #[serde(default)]
     pub language: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
     #[serde(default)]
     pub readme_preview: Option<String>,
     #[serde(default)]
@@ -287,8 +289,29 @@ pub struct AppStatePayload {
     pub app_info: AppInfo,
     pub daemon_status: DaemonStatus,
     pub needs_setup: bool,
+    pub has_library: bool,
+    pub library_name: Option<String>,
+    pub library_path: Option<String>,
+    pub github_token_loaded: bool,
     pub background: bool,
     pub sync_now: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenStatus {
+    pub present: bool,
+    pub valid: bool,
+    pub login: Option<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenLibraryInput {
+    pub path: String,
+    #[serde(default)]
+    pub create: bool,
 }
 
 #[derive(Debug, Deserialize)]

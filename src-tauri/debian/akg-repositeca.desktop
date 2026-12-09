@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AKG Repositeca
+Comment=Gestor local de repositorios GitHub
+Exec=akg-repositeca
+Icon=akg-repositeca
+StartupWMClass=akg-repositeca
+Terminal=false
+Categories=Development;
+NoDisplay=true

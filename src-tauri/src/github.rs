@@ -12,7 +12,7 @@ use tokio::io::AsyncWriteExt;
 use url::Url;
 
 const API_BASE: &str = "https://api.github.com";
-const UA: &str = "AKG-Repositeca/1.0.0";
+const UA: &str = "AKG-Repositeca/1.1.5";
 
 #[derive(Clone)]
 pub struct GithubClient {

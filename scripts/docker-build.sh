@@ -14,7 +14,7 @@ docker run --rm \
   -v "$HOME/.rustup":/home/akram/.rustup \
   -w /work/src-tauri \
   akg-repositeca-build \
-  bash -lc '
+  bash -c '
     cd /work
     if [ -x /work/tools/tailwindcss ]; then
       /work/tools/tailwindcss -c tailwind.config.js -i ui/styles/tailwind.css -o ui/styles/app.css --minify

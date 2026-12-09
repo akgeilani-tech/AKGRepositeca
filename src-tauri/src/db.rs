@@ -2,12 +2,12 @@ use crate::error::{AppError, AppResult};
 use crate::models::*;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
 pub struct Db {
-    conn: Arc<Mutex<Connection>>,
+    conn: Arc<Mutex<Arc<Mutex<Connection>>>>,
 }
 
 impl Db {
@@ -42,8 +42,21 @@ impl Db {
             )));
         }
         Ok(Self {
-            conn: Arc::new(Mutex::new(conn)),
+            conn: Arc::new(Mutex::new(Arc::new(Mutex::new(conn)))),
         })
+    }
+
+    pub fn replace_with(&self, other: &Db) -> AppResult<()> {
+        let other_inner = other
+            .conn
+            .lock()
+            .map_err(|_| AppError::Db("mutex envenenado".into()))?
+            .clone();
+        *self
+            .conn
+            .lock()
+            .map_err(|_| AppError::Db("mutex envenenado".into()))? = other_inner;
+        Ok(())
     }
 
     async fn with_conn<T, F>(&self, f: F) -> AppResult<T>
@@ -51,7 +64,11 @@ impl Db {
         T: Send + 'static,
         F: FnOnce(&mut Connection) -> AppResult<T> + Send + 'static,
     {
-        let conn = self.conn.clone();
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| AppError::Db("mutex envenenado".into()))?
+            .clone();
         tokio::task::spawn_blocking(move || {
             let mut guard = conn
                 .lock()
@@ -299,6 +316,58 @@ impl Db {
                 "UPDATE repos SET remote_updated_at=?2 WHERE id=?1",
                 params![id, date],
             )?;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn rebase_library(&self, base: &Path) -> AppResult<()> {
+        let base = base.to_path_buf();
+        self.with_conn(move |conn| {
+            let old: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM settings WHERE key='library_root'",
+                    [],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let old = old.unwrap_or_default();
+            let old_path = PathBuf::from(&old);
+            let mut stmt = conn.prepare("SELECT id, local_path FROM repos")?;
+            let rows = stmt.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })?;
+            let mut updates = Vec::new();
+            for row in rows {
+                let (id, path) = row?;
+                if let Some(path) = path {
+                    let path_buf = PathBuf::from(&path);
+                    let rebased = if path_buf.is_absolute() {
+                        if !old.is_empty() && path_buf.starts_with(&old_path) {
+                            base.join(path_buf.strip_prefix(&old_path).unwrap_or(&path_buf))
+                        } else {
+                            path_buf
+                        }
+                    } else {
+                        base.join(path_buf)
+                    };
+                    updates.push((id, rebased.to_string_lossy().to_string()));
+                }
+            }
+            drop(stmt);
+            let tx = conn.transaction()?;
+            for (id, path) in updates {
+                tx.execute(
+                    "UPDATE repos SET local_path=?2 WHERE id=?1",
+                    params![id, path],
+                )?;
+            }
+            tx.execute(
+                "INSERT INTO settings(key,value) VALUES('library_root',?1)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![base.to_string_lossy().to_string()],
+            )?;
+            tx.commit()?;
             Ok(())
         })
         .await

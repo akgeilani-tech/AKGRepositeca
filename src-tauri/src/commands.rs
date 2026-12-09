@@ -26,20 +26,104 @@ pub async fn get_app_state(state: State<'_, AppState>) -> Result<AppStatePayload
 
 #[tauri::command]
 pub async fn list_repos(state: State<'_, AppState>) -> Result<Vec<Repo>, String> {
-    state.db.list_repos().await.map_err(|e| e.to_string())
+    let db = state.db().await.map_err(|e| e.to_string())?;
+    db.list_repos().await.map_err(|e| e.to_string())
+}
+
+fn set_window_title(app: &AppHandle, library_name: Option<&str>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let title = match library_name {
+            Some(name) => format!("AKG Repositeca - {name}"),
+            None => "AKG Repositeca".to_string(),
+        };
+        let _ = window.set_title(&title);
+    }
+}
+
+#[tauri::command]
+pub async fn inspect_library(path: String) -> Result<crate::library::LibraryInspection, String> {
+    crate::library::inspect(&expand_tilde(&path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn open_library(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    input: OpenLibraryInput,
+) -> Result<AppStatePayload, String> {
+    let _guard = state.sync_lock.lock().await;
+    let path = expand_tilde(&input.path);
+    let inspection = crate::library::inspect(&path).map_err(|e| e.to_string())?;
+    let library = if inspection.has_db {
+        crate::library::open_existing(&path).map_err(|e| e.to_string())?
+    } else if input.create {
+        crate::library::create_new(&path).map_err(|e| e.to_string())?
+    } else {
+        return Err("No se encontró repositeca.db en esa carpeta".to_string());
+    };
+    library
+        .db
+        .rebase_library(&library.base)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::library::activate(&library)
+        .await
+        .map_err(|e| e.to_string())?;
+    let settings = library.db.get_settings().await.map_err(|e| e.to_string())?;
+    state
+        .set_library(Some(library.clone()), settings)
+        .await
+        .map_err(|e| e.to_string())?;
+    let _ = app
+        .asset_protocol_scope()
+        .allow_directory(&library.base, true);
+    if input.create {
+        let _ = inner_rebuild_index(&state).await;
+    }
+    set_window_title(&app, Some(&library.name));
+    inner_get_app_state(&state).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn close_library(
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<AppStatePayload, String> {
+    let _guard = state.sync_lock.lock().await;
+    crate::library::clear_active().map_err(|e| e.to_string())?;
+    state
+        .set_library(None, Settings::default())
+        .await
+        .map_err(|e| e.to_string())?;
+    set_window_title(&app, None);
+    inner_get_app_state(&state).await.map_err(|e| e.to_string())
 }
 
 async fn inner_get_app_state(state: &AppState) -> AppResult<AppStatePayload> {
-    let repos = state.db.list_repos().await?;
-    let settings = state.settings_snapshot().await;
+    let library = state.library().await;
+    let (repos, settings, has_library, library_name, library_path) = if let Some(lib) = library {
+        (
+            lib.db.list_repos().await?,
+            state.settings_snapshot().await,
+            true,
+            Some(lib.name),
+            Some(lib.base.to_string_lossy().to_string()),
+        )
+    } else {
+        (Vec::new(), Settings::default(), false, None, None)
+    };
     let daemon_status = daemon::status(settings.daemon_enabled);
-    let needs_setup = !expand_tilde(&settings.library_root).exists();
+    let needs_setup = !has_library;
     Ok(AppStatePayload {
         repos,
         settings,
         app_info: state.app_info(),
         daemon_status,
         needs_setup,
+        has_library,
+        library_name,
+        library_path,
+        github_token_loaded: state.token.get().is_some(),
         background: state.start_mode == crate::app_state::StartMode::BackgroundSync,
         sync_now: state.start_mode == crate::app_state::StartMode::SyncNow,
     })
@@ -89,12 +173,12 @@ pub async fn add_repo(state: State<'_, AppState>, input: AddRepoInput) -> Result
 
 async fn inner_add_repo(state: &AppState, input: AddRepoInput) -> AppResult<Repo> {
     let parsed = parse_github_url(&input.url)?;
-    if state.db.find_by_url(&parsed.url).await?.is_some() {
+    let library = state.require_library().await?;
+    if library.db.find_by_url(&parsed.url).await?.is_some() {
         return Err(AppError::Duplicate);
     }
     let token = state.token.get();
     let now = now_iso();
-    let settings = state.settings_snapshot().await;
 
     let (metadata, readme_preview, readme_source, last_error) = match state
         .github
@@ -122,8 +206,7 @@ async fn inner_add_repo(state: &AppState, input: AddRepoInput) -> AppResult<Repo
         }
     };
 
-    let library_root = expand_tilde(&settings.library_root);
-    let target = repo_dir(&library_root, &metadata.owner, &metadata.name)?;
+    let target = repo_dir(&library.base, &metadata.owner, &metadata.name)?;
     let repo = Repo {
         id: uuid::Uuid::new_v4().to_string(),
         owner: metadata.owner.clone(),
@@ -159,7 +242,7 @@ async fn inner_add_repo(state: &AppState, input: AddRepoInput) -> AppResult<Repo
         created_at: now.clone(),
         updated_at: now,
     };
-    state.db.insert_repo(&repo).await?;
+    library.db.insert_repo(&repo).await?;
     Ok(repo)
 }
 
@@ -203,6 +286,14 @@ async fn inner_update_repo(state: &AppState, input: UpdateRepoInput) -> AppResul
             Some(language.to_string())
         };
     }
+    if let Some(description) = input.description {
+        let description = description.trim();
+        repo.description = if description.is_empty() {
+            None
+        } else {
+            Some(description.to_string())
+        };
+    }
     if let Some(readme) = input.readme_preview {
         if readme.trim().is_empty() {
             repo.readme_preview = None;
@@ -219,20 +310,23 @@ async fn inner_update_repo(state: &AppState, input: UpdateRepoInput) -> AppResul
     repo.updated_at = now_iso();
     state.db.update_repo_meta(&repo).await?;
     if let Some(local) = repo.local_path.as_deref() {
-        update_local_metadata_tags(Path::new(local), &repo.tags, repo.favorite)?;
+        update_local_metadata(Path::new(local), &repo)?;
     }
     Ok(repo)
 }
 
-fn update_local_metadata_tags(repo_dir: &Path, tags: &[String], favorite: bool) -> AppResult<()> {
+fn update_local_metadata(repo_dir: &Path, repo: &Repo) -> AppResult<()> {
     let path = repo_dir.join("metadata.json");
     if !path.exists() {
         return Ok(());
     }
     let text = std::fs::read_to_string(&path)?;
     let mut metadata: MetadataFile = serde_json::from_str(&text)?;
-    metadata.tags = tags.to_vec();
-    metadata.favorite = favorite;
+    metadata.description = repo.description.clone();
+    metadata.language = repo.language.clone();
+    metadata.stars = repo.stars;
+    metadata.tags = repo.tags.clone();
+    metadata.favorite = repo.favorite;
     let json = serde_json::to_vec_pretty(&metadata)?;
     crate::paths::write_atomic(&path, &json)?;
     Ok(())
@@ -250,8 +344,8 @@ pub async fn delete_repo(
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "repositorio no encontrado".to_string())?;
-    let settings = state.settings_snapshot().await;
-    let library_root = expand_tilde(&settings.library_root);
+    let library = state.require_library().await.map_err(|e| e.to_string())?;
+    let library_root = library.base;
     delete::delete_repo(&state.db, &repo, input.delete_from_disk, &library_root)
         .await
         .map_err(|e| e.to_string())
@@ -588,9 +682,8 @@ async fn inner_save_settings(state: &AppState, input: SaveSettingsInput) -> AppR
     if input.daily_sync_time.is_empty() {
         return Err(AppError::Internal("hora de sincronización vacía".into()));
     }
-    let root = expand_tilde(&input.library_root);
-    let root = crate::paths::ensure_absolute(&root)?;
-    std::fs::create_dir_all(&root)?;
+    let library = state.require_library().await?;
+    let root = library.base.clone();
 
     let mut settings = state.settings_snapshot().await;
     let old_daemon = settings.daemon_enabled;
@@ -670,6 +763,39 @@ pub async fn remove_quick_folder(
 }
 
 #[tauri::command]
+pub async fn get_token_status(state: State<'_, AppState>) -> Result<TokenStatus, String> {
+    let Some(token) = state.token.get() else {
+        return Ok(TokenStatus {
+            present: false,
+            valid: false,
+            login: None,
+            message: "Sin token cargado".to_string(),
+        });
+    };
+    let saved_login = state.settings_snapshot().await.github_login;
+    match state.github.test_token(&token).await {
+        Ok(login) => Ok(TokenStatus {
+            present: true,
+            valid: true,
+            login: Some(login),
+            message: "Token válido".to_string(),
+        }),
+        Err(AppError::GithubAuth(_)) => Ok(TokenStatus {
+            present: true,
+            valid: false,
+            login: saved_login,
+            message: "Token caducado o inválido".to_string(),
+        }),
+        Err(err) => Ok(TokenStatus {
+            present: true,
+            valid: false,
+            login: saved_login,
+            message: format!("Token cargado; no se pudo verificar: {err}"),
+        }),
+    }
+}
+
+#[tauri::command]
 pub async fn test_github_token(
     state: State<'_, AppState>,
     token: String,
@@ -731,8 +857,8 @@ pub async fn rebuild_index(state: State<'_, AppState>) -> Result<RebuildResult, 
 }
 
 async fn inner_rebuild_index(state: &AppState) -> AppResult<RebuildResult> {
-    let settings = state.settings_snapshot().await;
-    let root = expand_tilde(&settings.library_root);
+    let library = state.require_library().await?;
+    let root = library.base;
     let mut result = RebuildResult {
         imported: 0,
         skipped: 0,
