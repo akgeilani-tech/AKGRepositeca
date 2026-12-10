@@ -1517,7 +1517,7 @@ async function init() {
   bindEvents();
   try {
     await loadAppState();
-    log("AKG Repositeca v1.1.5 inicializada.", "info");
+    log("AKG Repositeca v1.1.6 inicializada.", "info");
   } catch (err) {
     toast(String(err), "error");
     log(String(err), "error");

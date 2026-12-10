@@ -5,11 +5,11 @@ cd "$(dirname "$0")/.."
 RUNTIME_VERSION="51"
 APP_ID="com.akgeilani.repositeca"
 BIN="src-tauri/target/x86_64-unknown-linux-gnu/release/akg-repositeca"
-DEB="src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/AKG Repositeca_1.1.5_amd64.deb"
+DEB="src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/AKG Repositeca_1.1.6_amd64.deb"
 STAGING="flatpak/staging"
 BUILD_DIR="flatpak/build-dir"
 REPO_DIR="flatpak/repo"
-OUT="flatpak/AKG-Repositeca-1.1.5-x86_64.flatpak"
+OUT="flatpak/AKG-Repositeca-1.1.6-x86_64.flatpak"
 
 if [[ ! -x "$BIN" ]]; then
   echo "Falta el binario release. Ejecuta scripts/build.sh o scripts/docker-build.sh." >&2

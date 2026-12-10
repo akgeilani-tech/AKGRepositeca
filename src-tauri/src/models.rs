@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub const APP_VERSION: &str = "1.1.5";
+pub const APP_VERSION: &str = "1.1.6";
 pub const SCHEMA_VERSION: u32 = 1;
 
 pub const STATE_NOT_DOWNLOADED: &str = "not_downloaded";
