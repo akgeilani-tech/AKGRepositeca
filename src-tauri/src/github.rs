@@ -38,6 +38,12 @@ struct ApiRepo {
 }
 
 #[derive(Debug, Deserialize)]
+struct ApiRepoSize {
+    #[serde(default)]
+    size: u64,
+}
+
+#[derive(Debug, Deserialize)]
 struct ApiOwner {
     login: String,
 }
@@ -216,6 +222,19 @@ impl GithubClient {
                 "GitHub respondió {status}: {body}"
             ))),
         }
+    }
+
+    pub async fn fetch_repo_size(
+        &self,
+        owner: &str,
+        repo: &str,
+        token: Option<&str>,
+    ) -> AppResult<u64> {
+        let url = format!("{}/repos/{owner}/{repo}", self.base);
+        let req = self.with_auth(self.http.get(&url), token);
+        let response = self.check_response(req.send().await?).await?;
+        let parsed: ApiRepoSize = response.json().await?;
+        Ok(parsed.size)
     }
 
     pub async fn fetch_metadata(

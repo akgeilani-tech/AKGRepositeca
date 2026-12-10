@@ -20,6 +20,10 @@ const state = {
   consoleCollapsed: false,
   syncing: false,
   operationId: null,
+  lastProgressLogAt: 0,
+  progressStartedAt: 0,
+  progressRepo: null,
+  backgroundOperation: false,
   setupOpen: false,
   hasLibrary: false,
   tokenLoaded: false,
@@ -71,6 +75,26 @@ function log(message, level = "info") {
   line.innerHTML = `<span class="text-gray-500">[${ts}]</span> ${escapeHtml(message)}`;
   out.appendChild(line);
   out.scrollTop = out.scrollHeight;
+}
+
+function appendProgressLog(message) {
+  const out = $("cloneTerminalOutput");
+  if (!out) return;
+  const line = document.createElement("div");
+  line.textContent = message;
+  out.appendChild(line);
+  while (out.children.length > 200) out.removeChild(out.firstChild);
+  out.scrollTop = out.scrollHeight;
+}
+
+function formatDuration(seconds) {
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+    : `${m}:${String(s).padStart(2, "0")}`;
 }
 
 function fmtDate(value) {
@@ -422,6 +446,11 @@ function applyAppState(payload) {
     state.selectedRepoId = state.repos[0]?.id || null;
   }
   $("localPathDisplay").textContent = state.libraryPath || "Sin biblioteca";
+  const closeLibraryBtn = $("btnCloseLibraryToolbar");
+  if (closeLibraryBtn) {
+    closeLibraryBtn.disabled = !state.hasLibrary;
+    closeLibraryBtn.classList.toggle("opacity-40", !state.hasLibrary);
+  }
 }
 
 async function loadAppState() {
@@ -590,11 +619,20 @@ async function setupOpenLibrary() {
 }
 
 async function syncAll() {
-  if (state.syncing) return;
+  if (state.syncing) {
+    openModal("cloneProgressModal");
+    return;
+  }
   state.syncing = true;
+  state.operationId = null;
+  state.lastProgressLogAt = 0;
+  state.progressStartedAt = Date.now();
+  state.progressRepo = null;
+  state.backgroundOperation = false;
   openModal("cloneProgressModal");
   $("cloneModalTitle").textContent = "Sincronizando biblioteca...";
   $("cloneTerminalOutput").innerHTML = "";
+  $("cloneProgressBar").classList.remove("indeterminate");
   $("cloneProgressBar").style.width = "0%";
   $("clonePercentLabel").textContent = "0%";
   $("cloneStepLabel").textContent = "Preparando...";
@@ -602,19 +640,35 @@ async function syncAll() {
     const summary = await invoke("sync_all");
     const failed = summary.failed || 0;
     const updated = summary.updated || 0;
-    $("cloneStepLabel").textContent = "Sincronización finalizada";
+    $("cloneProgressBar").classList.remove("indeterminate");
     $("cloneProgressBar").style.width = "100%";
     $("clonePercentLabel").textContent = "100%";
-    log(`Sincronización completada: ${updated} actualizados, ${failed} errores.`, failed ? "warn" : "success");
-    toast(`Sincronización completada: ${updated} actualizados${failed ? `, ${failed} errores` : ""}.`, failed ? "warning" : "success");
+    $("cloneStepLabel").textContent = summary.cancelled
+      ? "Sincronización cancelada"
+      : "Sincronización finalizada";
+    log(
+      summary.cancelled
+        ? "Sincronización cancelada."
+        : `Sincronización completada: ${updated} actualizados, ${failed} errores.`,
+      summary.cancelled ? "warn" : failed ? "warn" : "success",
+    );
+    toast(
+      summary.cancelled
+        ? "Sincronización cancelada."
+        : `Sincronización completada: ${updated} actualizados${failed ? `, ${failed} errores` : ""}.`,
+      summary.cancelled ? "info" : failed ? "warning" : "success",
+    );
     await refreshRepos();
     setTimeout(() => closeModal("cloneProgressModal"), 900);
   } catch (err) {
+    $("cloneProgressBar").classList.remove("indeterminate");
     log(String(err), "error");
     toast(String(err), "error");
     $("cloneStepLabel").textContent = "Error";
   } finally {
     state.syncing = false;
+    state.operationId = null;
+    state.backgroundOperation = false;
   }
 }
 
@@ -685,9 +739,14 @@ function updateClonePreview() {
 }
 
 async function startGitClone(repo, { baseDir, createSubfolder, source }) {
+  state.operationId = null;
+  state.lastProgressLogAt = 0;
+  state.progressStartedAt = Date.now();
+  state.progressRepo = null;
   openModal("cloneProgressModal");
   $("cloneModalTitle").textContent = `Clonando ${repo.name}...`;
   $("cloneTerminalOutput").innerHTML = "";
+  $("cloneProgressBar").classList.remove("indeterminate");
   $("cloneProgressBar").style.width = "0%";
   $("clonePercentLabel").textContent = "0%";
   $("cloneStepLabel").textContent = source === "local" ? "Preparando git clone desde la biblioteca local..." : "Ejecutando git clone desde GitHub...";
@@ -698,6 +757,7 @@ async function startGitClone(repo, { baseDir, createSubfolder, source }) {
     toast(`"${repo.name}" clonado en ${result.path}.`, "success");
     log(`Clonación Git (${result.source}): ${result.message}`, "success");
     await addQuickFolder(baseDir);
+    state.operationId = null;
     setTimeout(() => closeModal("cloneProgressModal"), 800);
   } catch (err) {
     log(String(err), "error");
@@ -707,29 +767,64 @@ async function startGitClone(repo, { baseDir, createSubfolder, source }) {
 }
 
 async function autoSyncSnapshot(repo) {
+  if (state.syncing) {
+    toast("Ya hay una sincronización en curso.", "warning");
+    return;
+  }
+  state.syncing = true;
+  state.operationId = null;
+  state.lastProgressLogAt = 0;
+  state.progressStartedAt = Date.now();
+  state.progressRepo = null;
+  state.backgroundOperation = false;
   openModal("cloneProgressModal");
   $("cloneModalTitle").textContent = `Sincronizando ${repo.name}...`;
   $("cloneTerminalOutput").innerHTML = "";
+  $("cloneProgressBar").classList.remove("indeterminate");
   $("cloneProgressBar").style.width = "0%";
   $("clonePercentLabel").textContent = "0%";
   $("cloneStepLabel").textContent = "Descargando ZIP desde GitHub...";
   try {
     const summary = await invoke("download_repo", { id: repo.id });
-    const result = summary.results?.[0];
-    if (result?.updated) {
-      toast(`"${repo.name}" sincronizado.`, "success");
-      log(`Sincronización de ${repo.name}: ${result.message}`, "success");
+    if (summary.cancelled) {
+      $("cloneProgressBar").classList.remove("indeterminate");
+      $("cloneStepLabel").textContent = "Descarga cancelada";
+      toast(`"${repo.name}" cancelado.`, "info");
+      log(`Sincronización de ${repo.name} cancelada.`, "warn");
     } else {
-      toast(result?.message || "Sin cambios.", "info");
+      const result = summary.results?.[0];
+      $("cloneProgressBar").classList.remove("indeterminate");
+      $("cloneProgressBar").style.width = "100%";
+      $("clonePercentLabel").textContent = "100%";
+      if (result?.updated) {
+        toast(`"${repo.name}" sincronizado.`, "success");
+        log(`Sincronización de ${repo.name}: ${result.message}`, "success");
+      } else {
+        toast(result?.message || "Sin cambios.", "info");
+      }
+      await refreshRepos();
+      if (!state.backgroundOperation) {
+        state.selectedRepoId = repo.id;
+        renderAll();
+      }
     }
-    await refreshRepos();
-    state.selectedRepoId = repo.id;
-    renderAll();
-    setTimeout(() => closeModal("cloneProgressModal"), 800);
+    setTimeout(() => closeModal("cloneProgressModal"), 900);
   } catch (err) {
-    log(String(err), "error");
-    toast(String(err), "error");
-    $("cloneStepLabel").textContent = "Error";
+    const message = String(err);
+    if (/cancel/i.test(message)) {
+      $("cloneStepLabel").textContent = "Descarga cancelada";
+      toast(`"${repo.name}" cancelado.`, "info");
+      log(`Sincronización de ${repo.name} cancelada.`, "warn");
+    } else {
+      $("cloneProgressBar").classList.remove("indeterminate");
+      log(message, "error");
+      toast(message, "error");
+      $("cloneStepLabel").textContent = "Error";
+    }
+  } finally {
+    state.syncing = false;
+    state.operationId = null;
+    state.backgroundOperation = false;
   }
 }
 
@@ -1108,6 +1203,9 @@ function sortBy(field) {
 }
 
 function bindEvents() {
+  $("btnOpenLibraryToolbar").addEventListener("click", () => chooseLibrary("open"));
+  $("btnCloseLibraryToolbar").addEventListener("click", closeLibrary);
+  $("btnCreateLibraryToolbar").addEventListener("click", () => chooseLibrary("create"));
   $("btnAddRepo").addEventListener("click", openAddModal);
   $("btnEditMeta").addEventListener("click", openEditModal);
   $("btnCloneRepo").addEventListener("click", downloadSelected);
@@ -1126,6 +1224,24 @@ function bindEvents() {
   $("cloneTargetBaseDir").addEventListener("input", updateClonePreview);
   $("cloneCreateSubfolder").addEventListener("change", updateClonePreview);
   $("cloneSourceMode").addEventListener("change", updateClonePreview);
+  $("btnBackgroundDownload").addEventListener("click", () => {
+    state.backgroundOperation = true;
+    closeModal("cloneProgressModal");
+    toast("La operación continúa en segundo plano.", "info");
+  });
+  $("btnCancelDownload").addEventListener("click", async () => {
+    if (!state.operationId) {
+      toast("Todavía no hay una operación activa que cancelar.", "warning");
+      return;
+    }
+    try {
+      await invoke("cancel_operation", { operationId: state.operationId });
+      $("cloneStepLabel").textContent = "Cancelando...";
+      appendProgressLog("Cancelación solicitada.");
+    } catch (err) {
+      toast(String(err), "error");
+    }
+  });
   $("quickFoldersList").addEventListener("click", async (event) => {
     const remove = event.target.closest("[data-remove-folder]");
     if (remove) {
@@ -1271,13 +1387,55 @@ function bindEvents() {
   initResizers();
   listen("sync-progress", (event) => {
     const p = event.payload || {};
-    if (p.percent != null) {
-      $("cloneProgressBar").style.width = `${Math.min(100, Math.max(0, p.percent))}%`;
-      $("clonePercentLabel").textContent = `${Math.round(p.percent)}%`;
+    if (p.operationId) state.operationId = p.operationId;
+    if (p.repoName && state.progressRepo !== p.repoName) {
+      state.progressRepo = p.repoName;
+      state.progressStartedAt = Date.now();
     }
-    if (p.message) $("cloneStepLabel").textContent = p.message;
-    if (p.repoName && p.phase === "download") $("cloneModalTitle").textContent = `Descargando ${p.repoName}...`;
-    if (p.message) log(p.message, "info");
+    if (p.phase === "download") {
+      const mb = (p.current || 0) / 1048576;
+      const totalMb = p.total ? p.total / 1048576 : null;
+      const shownPercent = p.percent != null
+        ? p.estimated
+          ? Math.min(99, Math.max(0, p.percent))
+          : Math.min(100, Math.max(0, p.percent))
+        : null;
+      if (shownPercent != null) {
+        $("cloneProgressBar").classList.remove("indeterminate");
+        $("cloneProgressBar").style.width = `${shownPercent}%`;
+        $("clonePercentLabel").textContent = p.estimated
+          ? `~${Math.round(shownPercent)}%`
+          : `${Math.round(shownPercent)}%`;
+      } else {
+        $("cloneProgressBar").classList.add("indeterminate");
+        $("clonePercentLabel").textContent = "…";
+      }
+      const sizeLabel = totalMb
+        ? `${mb.toFixed(1)} MB de ${p.estimated ? "~" : ""}${totalMb.toFixed(1)} MB`
+        : `${mb.toFixed(1)} MB`;
+      const elapsed = state.progressStartedAt
+        ? (Date.now() - state.progressStartedAt) / 1000
+        : 0;
+      const speed = elapsed >= 1 ? mb / elapsed : 0;
+      const rateLabel = speed > 0 ? ` · ${speed.toFixed(1)} MB/s` : "";
+      const timeLabel = elapsed > 0 ? ` · ${formatDuration(elapsed)}` : "";
+      $("cloneStepLabel").textContent = `Descargando ${sizeLabel}${rateLabel}${timeLabel}${p.estimated ? " (aprox.)" : ""}`;
+      if (p.repoName) $("cloneModalTitle").textContent = `Descargando ${p.repoName}...`;
+      const now = Date.now();
+      if (now - state.lastProgressLogAt >= 800) {
+        state.lastProgressLogAt = now;
+        const pct = shownPercent != null ? ` (${p.estimated ? "~" : ""}${Math.round(shownPercent)}%)` : "";
+        const progressLine = `Descargando ${sizeLabel}${pct}${rateLabel}${timeLabel}`;
+        appendProgressLog(progressLine);
+        log(progressLine, "info");
+      }
+    } else {
+      if (p.message) {
+        $("cloneStepLabel").textContent = p.message;
+        appendProgressLog(p.message);
+        log(p.message, "info");
+      }
+    }
   }).catch(() => {});
   listen("sync-finished", () => refreshRepos().catch(() => {})).catch(() => {});
   listen("open-sync", () => syncAll()).catch(() => {});

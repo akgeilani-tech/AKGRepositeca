@@ -26,6 +26,7 @@ fn send(
         current: 0,
         total: None,
         percent: None,
+        estimated: false,
         message: message.to_string(),
     });
 }

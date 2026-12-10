@@ -43,6 +43,29 @@ fn send_progress(
     total: Option<u64>,
     message: &str,
 ) {
+    send_progress_ex(
+        tx,
+        operation_id,
+        repo,
+        phase,
+        current,
+        total,
+        false,
+        message,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn send_progress_ex(
+    tx: &UnboundedSender<SyncProgress>,
+    operation_id: &str,
+    repo: &Repo,
+    phase: &str,
+    current: u64,
+    total: Option<u64>,
+    estimated: bool,
+    message: &str,
+) {
     let percent = total
         .filter(|t| *t > 0)
         .map(|t| (current as f64 / t as f64) * 100.0);
@@ -54,6 +77,7 @@ fn send_progress(
         current,
         total,
         percent,
+        estimated,
         message: message.to_string(),
     });
 }
@@ -150,6 +174,22 @@ pub async fn create_snapshot(
         }
     };
 
+    let mut estimated_total: Option<u64> = repo
+        .archive_size
+        .and_then(|size| u64::try_from(size).ok())
+        .filter(|size| *size > 0);
+    if estimated_total.is_none() {
+        if let Ok(size_kb) = github
+            .fetch_repo_size(&repo.owner, &repo.name, options.token)
+            .await
+        {
+            let bytes = size_kb.saturating_mul(1024);
+            if bytes > 0 {
+                estimated_total = Some(bytes);
+            }
+        }
+    }
+
     send_progress(
         &options.progress,
         options.operation_id,
@@ -171,13 +211,17 @@ pub async fn create_snapshot(
             &zip_part,
             &options.cancel,
             |written, total| {
-                send_progress(
+                let exact_total = total.filter(|size| *size > 0);
+                let display_total = exact_total.or(estimated_total);
+                let estimated = exact_total.is_none() && display_total.is_some();
+                send_progress_ex(
                     &tx_progress,
                     &op_id,
                     &repo_clone,
                     "download",
                     written,
-                    total,
+                    display_total,
+                    estimated,
                     "Descargando instantánea...",
                 );
             },

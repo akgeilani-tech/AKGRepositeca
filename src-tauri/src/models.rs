@@ -193,6 +193,8 @@ pub struct SyncProgress {
     pub current: u64,
     pub total: Option<u64>,
     pub percent: Option<f64>,
+    #[serde(default)]
+    pub estimated: bool,
     pub message: String,
 }
 

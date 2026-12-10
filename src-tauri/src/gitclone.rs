@@ -19,6 +19,7 @@ fn send(tx: &UnboundedSender<SyncProgress>, op: &str, repo: &Repo, message: &str
         current: 0,
         total: None,
         percent: None,
+        estimated: false,
         message: message.to_string(),
     });
 }
